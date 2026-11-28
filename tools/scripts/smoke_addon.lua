@@ -12,8 +12,12 @@ assert(main and main:IsShown(), "Fenster sollte in der Instanz aufgehen")
 local function body() return main.body:GetText() end
 local function status() return main.status:GetText() end
 print("Route:", main.routeBtn:GetText())
-assert(main.routeBtn:GetText():find("Waffenkammer"), "erste SM-Route erwartet")
+assert(main.routeBtn:GetText():find("Friedhof"), "erste SM-Route (Friedhof) erwartet")
 assert(main.ambig:GetText():find("Flügel"), "Mehrdeutigkeits-Hinweis erwartet")
+-- Waffenkammer manuell waehlen
+main.routeBtn:Click()
+for _, f in ipairs(mock.frames) do if rawget(f, "route") and f.route.id == "SM_ARMORY" then f:Click() end end
+assert(main.routeBtn:GetText():find("Waffenkammer"))
 print("1:", status(), "|", body())
 
 -- Weiter / Zurueck

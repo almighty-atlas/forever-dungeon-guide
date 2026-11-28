@@ -8,6 +8,8 @@
 ## AddonCompartmentFunc: ForeverDungeonGuide_OnCompartmentClick
 
 Core.lua
+Routes\SM_Graveyard.lua
+Routes\SM_Library.lua
 Routes\SM_Armory.lua
 Routes\SM_Cathedral.lua
 Routes\RazorfenDowns.lua
