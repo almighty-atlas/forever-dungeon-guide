@@ -9,10 +9,14 @@
 ## AddonCompartmentFunc: ForeverDungeonGuide_OnCompartmentClick
 
 Core.lua
+Routes\HallOfThanes.lua
 Routes\RagefireChasm.lua
+Routes\RuinsOfLordaeron.lua
 Routes\WailingCaverns.lua
 Routes\Deadmines.lua
 Routes\ShadowfangKeep.lua
+Routes\ExcavationSite.lua
+Routes\CityOfDalaran.lua
 Routes\BlackfathomDeeps.lua
 Routes\Stockade.lua
 Routes\Gnomeregan.lua
