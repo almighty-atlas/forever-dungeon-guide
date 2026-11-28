@@ -30,6 +30,10 @@ Routes\DrownedCity.lua
 Routes\Kroldok.lua
 Routes\Uldaman.lua
 Routes\ZulFarrak.lua
+Routes\Maraudon.lua
+Routes\AlcazPrison.lua
+Routes\SunkenTemple.lua
+Routes\BlackrockDepths.lua
 UI.lua
 Minimap.lua
 Theme.lua
