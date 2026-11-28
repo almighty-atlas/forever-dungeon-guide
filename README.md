@@ -71,13 +71,29 @@ find "$WOW/_forever_/WTF" -name "ForeverDungeonGuide.lua" -exec cat {} \;
 
 ## Benutzung
 
-Das Fenster geht im Dungeon von selbst auf. Sonst öffnest du es mit `/fdg` oder über
-den AddOn-Knopf an der Minimap, falls dein Client ihn hat.
+Das Fenster geht im Dungeon von selbst auf. Sonst öffnest du es über das
+**Minimap-Symbol** (Karte) oder mit `/fdg`.
 
+- **Minimap-Symbol:** Linksklick öffnet oder schließt das Fenster, Rechtsklick öffnet
+  die Optionen. Mit gedrückter linker Maustaste verschiebst du das Symbol am Rand.
 - Oben steht der Dungeon. Ein Klick darauf öffnet die Liste zum Wechseln, z. B. für
   einen anderen Flügel des Klosters.
 - **< Zurück / Weiter >** blättert durch die Schritte.
-- **Alle Quest-Schritte**: zeigt auch Quest-Schritte zu Quests, die du nicht im Log hast.
+- **Alle Quests**: zeigt auch Quest-Schritte zu Quests, die du nicht im Log hast.
+- **Optionen**: Minimap-Symbol ein/aus und Design wählen.
+
+### Design: Standard oder EllesmereUI
+
+In den Optionen wählst du zwischen **Standard (Blizzard)** und **EllesmereUI**. Die
+Auswahl EllesmereUI geht nur, wenn EllesmereUI installiert ist. Das Addon nutzt dafür
+die offizielle Skin-Schnittstelle von EllesmereUI und übernimmt so Fensterstil,
+Schrift und Farben.
+
+- Ein Wechsel wird erst nach dem Neuladen der Oberfläche aktiv. Dafür gibt es in den
+  Optionen den Knopf „Jetzt neu laden“.
+- Bleibt das Design trotz Auswahl beim Standard, ist der Skin in EllesmereUI
+  ausgeschaltet. Einschalten kannst du ihn unter *Blizzard Skins+ > Window Skins >
+  Third-Party Addons*.
 
 ### Route prüfen (Prüfmodus)
 

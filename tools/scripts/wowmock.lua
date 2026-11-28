@@ -37,6 +37,8 @@ function FrameMT:GetStringHeight() return 12 end
 function FrameMT:GetWidth() return 300 end
 function FrameMT:GetHeight() return 100 end
 function FrameMT:GetName() return self.name end
+function FrameMT:GetCenter() return 500, 400 end
+function FrameMT:GetEffectiveScale() return 1 end
 function FrameMT:Click()
     local fn = self.scripts.OnClick
     if fn then fn(self, "LeftButton") end
@@ -61,6 +63,10 @@ function M.install(state)
     state = state or {}
     _G.CreateFrame = function(_, name) return M.newFrame(name) end
     _G.UIParent = M.newFrame("UIParent")
+    _G.Minimap = M.newFrame("Minimap")
+    _G.GetCursorPosition = function() return 600, 500 end
+    _G.UISpecialFrames = {}
+    _G.ReloadUI = function() M.reloaded = true end
     _G.DEFAULT_CHAT_FRAME = { AddMessage = function(_, msg) M.chat[#M.chat + 1] = msg end }
     _G.ChatFontNormal = {}
     _G.GameFontNormal = {}

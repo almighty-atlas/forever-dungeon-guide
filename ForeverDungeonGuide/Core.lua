@@ -426,6 +426,12 @@ function handlers.ADDON_LOADED(name)
         pos = nil,
     })
     DB, CDB = ForeverDungeonGuideDB, ForeverDungeonGuideCharDB
+    -- neue Einstellungen auch in bestehenden SavedVariables ergaenzen
+    defaults(DB.settings, {
+        showAllQuests = false, checkMode = true,
+        theme = "standard", minimapHide = false, minimapAngle = 225,
+    })
+    ns.activeTheme = DB.settings.theme -- Design gilt fuer die ganze Sitzung
     if not ns.GetRoute(CDB.selected) and ns.Routes[1] then CDB.selected = ns.Routes[1].id end
     ns.Diag("geladen " .. ns.VERSION)
     if ns.UI then ns.UI.Init() end

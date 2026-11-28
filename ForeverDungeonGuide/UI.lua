@@ -12,7 +12,45 @@ local TYPE_LABEL = { move = "Weg", boss = "Boss", quest = "Quest" }
 local TYPE_COLOR = { move = "|cffffffff", boss = "|cffff6060", quest = "|cffffd100" }
 local TYPE_ORDER = { "move", "boss", "quest" }
 
-local main, editor, list, export
+local main, editor, list, export, options
+
+---------------------------------------------------------------------------
+-- Optionales Theming (EllesmereUI): jedes Element wird hier vorgemerkt und
+-- angepasst, sobald ns.skin gesetzt ist (siehe Theme.lua).
+---------------------------------------------------------------------------
+
+local SKIN_FN = {
+    shell = "Shell", panel = "Panel", button = "Button", check = "Checkbox",
+    edit = "EditBox", close = "CloseButton", scroll = "ScrollBar", font = "Font",
+}
+local skinQueue = {}
+
+local function applySkinEntry(e)
+    local S = ns.skin
+    if not S then return end
+    local fn = S[SKIN_FN[e.kind]]
+    if type(fn) ~= "function" then return end
+    if (e.kind == "shell" or e.kind == "panel") and e.w.SetBackdrop then
+        pcall(e.w.SetBackdrop, e.w, nil)
+    end
+    local ok, err = pcall(fn, e.w, unpack(e, 1, e.n))
+    if not ok then ns.Diag("Skin-Fehler " .. e.kind .. ": " .. ns.Str(err)) end
+end
+
+local function skin(kind, w, ...)
+    if not w then return w end
+    local e = { kind = kind, w = w, n = select("#", ...), ... }
+    skinQueue[#skinQueue + 1] = e
+    applySkinEntry(e)
+    return w
+end
+
+-- Wird von Theme.lua aufgerufen, wenn EllesmereUI den Skin freigibt.
+function UI.ApplySkin(S)
+    ns.skin = S
+    for _, e in ipairs(skinQueue) do applySkinEntry(e) end
+    UI.Refresh()
+end
 
 ---------------------------------------------------------------------------
 -- Bausteine
@@ -30,10 +68,12 @@ local function applyBackdrop(f, alpha)
     f:SetBackdropBorderColor(0.6, 0.6, 0.6, 1)
 end
 
-local function newFrame(name, parent, alpha)
+-- kind: "shell" (eigenes Fenster) oder "panel" (Unterflaeche) fuer das Theming
+local function newFrame(name, parent, alpha, kind)
     local tmpl = BackdropTemplateMixin and "BackdropTemplate" or nil
     local f = CreateFrame("Frame", name, parent or UIParent, tmpl)
     applyBackdrop(f, alpha)
+    skin(kind or "shell", f)
     return f
 end
 
@@ -61,6 +101,7 @@ local function button(parent, text, width, onClick)
         local ok, err = pcall(onClick, self)
         if not ok then ns.Diag("FEHLER Button '" .. text .. "': " .. ns.Str(err)) end
     end)
+    skin("button", b)
     return b
 end
 
@@ -77,25 +118,34 @@ local function checkbox(parent, label, onClick)
         fs:SetPoint("LEFT", cb, "RIGHT", 2, 0)
     end
     fs:SetText(label)
+    cb.label = fs
     cb:SetScript("OnClick", function(self)
         local ok, err = pcall(onClick, self:GetChecked() and true or false)
         if not ok then ns.Diag("FEHLER Checkbox '" .. label .. "': " .. ns.Str(err)) end
     end)
+    skin("check", cb)
+    skin("font", fs)
     return cb
 end
 
-local function text(parent, font, width)
+local function text(parent, font, width, r, g, b)
     local fs = parent:CreateFontString(nil, "OVERLAY", font)
     fs:SetJustifyH("LEFT")
     fs:SetJustifyV("TOP")
     fs:SetWidth(width or INNER)
     if fs.SetWordWrap then fs:SetWordWrap(true) end
+    if r then
+        fs:SetTextColor(r, g, b)
+        skin("font", fs, r, g, b)
+    else
+        skin("font", fs)
+    end
     return fs
 end
 
 -- Mehrzeiliges Eingabefeld mit Rahmen
 local function textArea(parent, width, height)
-    local box = newFrame(nil, parent, 0.6)
+    local box = newFrame(nil, parent, 0.6, "panel")
     box:SetSize(width, height)
     local eb = CreateFrame("EditBox", nil, box)
     eb:SetMultiLine(true)
@@ -128,7 +178,7 @@ local function countUnverified(route)
 end
 
 local function buildList()
-    list = newFrame("ForeverDungeonGuideList", main, 0.95)
+    list = newFrame("ForeverDungeonGuideList", main, 0.95, "panel")
     list:SetFrameStrata("DIALOG")
     list.buttons = {}
     for i, r in ipairs(ns.Routes) do
@@ -176,7 +226,7 @@ local function buildEditor()
     makeMovable(editor)
     closeOnEscape("ForeverDungeonGuideEditor")
 
-    editor.title = editor:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    editor.title = skin("font", editor:CreateFontString(nil, "OVERLAY", "GameFontNormal"))
     editor.title:SetPoint("TOP", 0, -12)
 
     editor.typeBtn = button(editor, "", 330, function()
@@ -213,6 +263,7 @@ local function buildEditor()
     editor.questBox:SetAutoFocus(false)
     editor.questBox:SetNumeric(true)
     editor.questBox:SetMaxLetters(7)
+    skin("edit", editor.questBox)
 
     editor.verified = checkbox(editor, "geprüft (stimmt so im Spiel)", function() end)
     editor.verified:SetPoint("TOPLEFT", 12, -262)
@@ -306,6 +357,7 @@ local function buildExport()
     eb:SetScript("OnEscapePressed", function() export:Hide() end)
     scroll:SetScrollChild(eb)
     export.edit = eb
+    skin("scroll", rawget(scroll, "ScrollBar") or _G["ForeverDungeonGuideExportScrollScrollBar"])
 
     local close = button(export, "Schließen", 120, function() export:Hide() end)
     close:SetPoint("BOTTOMRIGHT", -15, 12)
@@ -322,6 +374,80 @@ function UI.ShowExport()
     export:Show()
     export.edit:SetFocus()
     export.edit:HighlightText()
+end
+
+---------------------------------------------------------------------------
+-- Optionen
+---------------------------------------------------------------------------
+
+local function refreshOptions()
+    if not options then return end
+    local theme = ns.Setting("theme") or "standard"
+    local installed = ns.ThemeInstalled and ns.ThemeInstalled()
+    options.cbMinimap:SetChecked(not ns.Setting("minimapHide"))
+    options.cbStandard:SetChecked(theme ~= "ellesmere")
+    options.cbEllesmere:SetChecked(theme == "ellesmere")
+    setEnabled(options.cbEllesmere, installed and true or false)
+
+    local note
+    if not installed then
+        note = "EllesmereUI ist nicht installiert."
+    elseif theme ~= (ns.activeTheme or "standard") then
+        note = "Das neue Design wird nach dem Neuladen der Oberfläche aktiv."
+    elseif theme == "ellesmere" and not ns.skin then
+        note = "EllesmereUI hat den Skin für dieses Addon nicht freigegeben. "
+            .. "In EllesmereUI unter Blizzard Skins+ > Window Skins > Third-Party Addons einschalten."
+    end
+    options.note:SetText(note or "")
+    if theme ~= (ns.activeTheme or "standard") then options.reload:Show() else options.reload:Hide() end
+end
+
+local function buildOptions()
+    options = newFrame("ForeverDungeonGuideOptions", UIParent, 0.95)
+    options:SetSize(320, 230)
+    options:SetPoint("CENTER")
+    options:SetFrameStrata("DIALOG")
+    makeMovable(options)
+    closeOnEscape("ForeverDungeonGuideOptions")
+
+    local title = text(options, "GameFontNormal", 290)
+    title:SetPoint("TOPLEFT", 15, -12)
+    title:SetText("Forever Dungeon Guide - Optionen")
+
+    options.cbMinimap = checkbox(options, "Minimap-Symbol anzeigen", function(on)
+        ns.Setting("minimapHide", not on)
+        if ns.Minimap then ns.Minimap.Update() end
+    end)
+    options.cbMinimap:SetPoint("TOPLEFT", 12, -36)
+
+    local l = text(options, "GameFontNormalSmall", 290)
+    l:SetPoint("TOPLEFT", 15, -68)
+    l:SetText("Design:")
+    options.cbStandard = checkbox(options, "Standard (Blizzard)", function()
+        ns.Setting("theme", "standard"); refreshOptions()
+    end)
+    options.cbStandard:SetPoint("TOPLEFT", 12, -82)
+    options.cbEllesmere = checkbox(options, "EllesmereUI", function()
+        ns.Setting("theme", "ellesmere"); refreshOptions()
+    end)
+    options.cbEllesmere:SetPoint("TOPLEFT", 12, -106)
+
+    options.note = text(options, "GameFontHighlightSmall", 290, 1, 0.6, 0.2)
+    options.note:SetPoint("TOPLEFT", 15, -136)
+
+    options.reload = button(options, "Jetzt neu laden", 130, function()
+        if ReloadUI then ReloadUI() end
+    end)
+    options.reload:SetPoint("BOTTOMLEFT", 15, 12)
+    local close = button(options, "Schließen", 120, function() options:Hide() end)
+    close:SetPoint("BOTTOMRIGHT", -15, 12)
+    options:Hide()
+end
+
+function UI.ShowOptions()
+    if not options then buildOptions() end
+    refreshOptions()
+    options:Show()
 end
 
 ---------------------------------------------------------------------------
@@ -349,15 +475,13 @@ local function buildMain()
     local close = CreateFrame("Button", nil, main, "UIPanelCloseButton")
     close:SetPoint("TOPRIGHT", -2, -2)
     close:SetScript("OnClick", function() UI.Hide() end)
+    skin("close", close)
 
     main.status = text(main, "GameFontNormalSmall")
-    main.ambig = text(main, "GameFontHighlightSmall")
-    main.ambig:SetTextColor(1, 0.6, 0.2)
+    main.ambig = text(main, "GameFontHighlightSmall", nil, 1, 0.6, 0.2)
     main.body = text(main, "GameFontHighlight")
-    main.hint = text(main, "GameFontHighlightSmall")
-    main.hint:SetTextColor(0.75, 0.85, 1)
-    main.unsure = text(main, "GameFontHighlightSmall")
-    main.unsure:SetTextColor(1, 0.6, 0.2)
+    main.hint = text(main, "GameFontHighlightSmall", nil, 0.75, 0.85, 1)
+    main.unsure = text(main, "GameFontHighlightSmall", nil, 1, 0.6, 0.2)
     main.info = text(main, "GameFontDisableSmall")
 
     local half = (INNER - 6) / 2
@@ -391,13 +515,14 @@ local function buildMain()
         end
     end)
 
-    main.cbQuests = checkbox(main, "Alle Quest-Schritte", function(on)
+    main.cbQuests = checkbox(main, "Alle Quests", function(on)
         ns.Setting("showAllQuests", on); UI.Refresh()
     end)
     main.cbCheck = checkbox(main, "Prüfmodus", function(on)
         ns.Setting("checkMode", on); UI.Refresh()
     end)
-    main.exportBtn = button(main, "Export", 70, function() UI.ShowExport() end)
+    main.exportBtn = button(main, "Export", 60, function() UI.ShowExport() end)
+    main.optBtn = button(main, "Optionen", 66, function() UI.ShowOptions() end)
 
     main:Hide()
 end
@@ -436,7 +561,7 @@ function UI.Refresh()
         return
     end
 
-    main.routeBtn:SetText(route.name .. "  (wechseln)")
+    main.routeBtn:SetText(route.name)
     local steps = ns.GetSteps(route)
     local i = ns.FixIndex(route)
     local visible = ns.VisibleList(route)
@@ -501,9 +626,10 @@ function UI.Refresh()
 
     place(main.cbQuests, y, PAD - 4)
     main.cbQuests:SetChecked(ns.Setting("showAllQuests") and true or false)
-    place(main.cbCheck, y, PAD + 140)
+    place(main.cbCheck, y, PAD + 92)
     main.cbCheck:SetChecked(checkMode and true or false)
-    place(main.exportBtn, y, WIDTH - PAD - 70)
+    place(main.exportBtn, y, WIDTH - PAD - 130)
+    place(main.optBtn, y, WIDTH - PAD - 66)
     y = y - 24
 
     main:SetHeight(-y + PAD - 2)
@@ -557,5 +683,6 @@ function UI.Init()
         }
     end
 
+    if ns.Minimap then ns.Minimap.Init() end
     if ns.CharSetting("shown") then UI.Show() end
 end
