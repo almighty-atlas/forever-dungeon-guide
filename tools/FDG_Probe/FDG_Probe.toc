@@ -1,0 +1,8 @@
+## Interface: 16001
+## Title: FDG Probe
+## Notes: API-Test fuer ForeverDungeonGuide. Befehl: /fdgprobe
+## Author: forever-dungeon-guide
+## Version: 0.1.0
+## SavedVariables: FDG_ProbeDB
+
+FDG_Probe.lua
