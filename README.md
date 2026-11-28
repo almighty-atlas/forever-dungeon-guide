@@ -9,7 +9,7 @@ Schritt, du klickst selbst auf „Weiter“. Kein Auto-Tracking.
 | Pfad | Zweck |
 |---|---|
 | `ForeverDungeonGuide/` | Das eigentliche Addon |
-| `ForeverDungeonGuide/Routes/` | Eine Lua-Datei pro Dungeon mit den Schritten |
+| `ForeverDungeonGuide/Routes/` | Eine Lua-Datei pro Dungeon mit den Schritten: alle 35 Dungeons von WoW Forever (Classic + 9 neue), Stand 28.11.2026, alle noch ungeprüft |
 | `tools/FDG_Probe/` | Optionales Test-Addon für API-Fragen |
 | `tools/scripts/` | Mock der WoW-API + Smoke-Tests (laufen ohne Spiel, nur Lua 5.1) |
 

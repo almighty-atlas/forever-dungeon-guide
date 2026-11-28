@@ -41,6 +41,9 @@ Routes\DireMaulNorth.lua
 Routes\UpperBlackrockSpire.lua
 Routes\StratholmeLive.lua
 Routes\StratholmeUndead.lua
+Routes\Scholomance.lua
+Routes\BlackmawHold.lua
+Routes\ShapersTerrace.lua
 UI.lua
 Minimap.lua
 Theme.lua
