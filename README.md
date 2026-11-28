@@ -79,8 +79,9 @@ Das Fenster geht im Dungeon von selbst auf. Sonst öffnest du es über das
 - Oben steht der Dungeon. Ein Klick darauf öffnet die Liste zum Wechseln, z. B. für
   einen anderen Flügel des Klosters.
 - **< Zurück / Weiter >** blättert durch die Schritte.
-- **Alle Quests**: zeigt auch Quest-Schritte zu Quests, die du nicht im Log hast.
-- **Optionen**: Minimap-Symbol ein/aus und Design wählen.
+- Unten links steht, wie viele Schritte der Route schon geprüft sind.
+- **Optionen**: Minimap-Symbol ein/aus, „Alle Quest-Schritte anzeigen“ (auch zu
+  Quests, die du nicht im Log hast), Prüfmodus ein/aus und Design wählen.
 
 ### Design: Standard oder EllesmereUI
 
@@ -97,7 +98,7 @@ Schrift und Farben.
 
 ### Route prüfen (Prüfmodus)
 
-Solange der Haken **Prüfmodus** gesetzt ist, gibt es eine zweite Knopfreihe:
+Solange in den Optionen der **Prüfmodus** an ist, gibt es eine zweite Knopfreihe:
 
 | Knopf | Wirkung |
 |---|---|

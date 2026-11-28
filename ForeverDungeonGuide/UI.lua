@@ -4,8 +4,8 @@ local _, ns = ...
 local UI = {}
 ns.UI = UI
 
-local WIDTH = 340
-local PAD = 12
+local WIDTH = 360
+local PAD = 14
 local INNER = WIDTH - 2 * PAD
 
 local TYPE_LABEL = { move = "Weg", boss = "Boss", quest = "Quest" }
@@ -49,7 +49,20 @@ end
 function UI.ApplySkin(S)
     ns.skin = S
     for _, e in ipairs(skinQueue) do applySkinEntry(e) end
+    if type(S.OnLooksChanged) == "function" then
+        pcall(S.OnLooksChanged, function() UI.Refresh() end)
+    end
     UI.Refresh()
+end
+
+-- Titelfarbe: EllesmereUI-Akzent, sonst Blizzard-Gold
+local function accentColor()
+    local S = ns.skin
+    if S and type(S.GetAccentColor) == "function" then
+        local ok, r, g, b = pcall(S.GetAccentColor)
+        if ok and r then return r, g, b end
+    end
+    return 1, 0.82, 0
 end
 
 ---------------------------------------------------------------------------
@@ -385,6 +398,8 @@ local function refreshOptions()
     local theme = ns.Setting("theme") or "standard"
     local installed = ns.ThemeInstalled and ns.ThemeInstalled()
     options.cbMinimap:SetChecked(not ns.Setting("minimapHide"))
+    options.cbQuests:SetChecked(ns.Setting("showAllQuests") and true or false)
+    options.cbCheck:SetChecked(ns.Setting("checkMode") and true or false)
     options.cbStandard:SetChecked(theme ~= "ellesmere")
     options.cbEllesmere:SetChecked(theme == "ellesmere")
     setEnabled(options.cbEllesmere, installed and true or false)
@@ -404,7 +419,7 @@ end
 
 local function buildOptions()
     options = newFrame("ForeverDungeonGuideOptions", UIParent, 0.95)
-    options:SetSize(320, 230)
+    options:SetSize(340, 290)
     options:SetPoint("CENTER")
     options:SetFrameStrata("DIALOG")
     makeMovable(options)
@@ -419,21 +434,29 @@ local function buildOptions()
         if ns.Minimap then ns.Minimap.Update() end
     end)
     options.cbMinimap:SetPoint("TOPLEFT", 12, -36)
+    options.cbQuests = checkbox(options, "Alle Quest-Schritte anzeigen (auch ohne Quest im Log)", function(on)
+        ns.Setting("showAllQuests", on); UI.Refresh()
+    end)
+    options.cbQuests:SetPoint("TOPLEFT", 12, -60)
+    options.cbCheck = checkbox(options, "Prüfmodus (Knöpfe Stimmt / Ändern / Neu / Löschen)", function(on)
+        ns.Setting("checkMode", on); UI.Refresh()
+    end)
+    options.cbCheck:SetPoint("TOPLEFT", 12, -84)
 
     local l = text(options, "GameFontNormalSmall", 290)
-    l:SetPoint("TOPLEFT", 15, -68)
+    l:SetPoint("TOPLEFT", 15, -118)
     l:SetText("Design:")
     options.cbStandard = checkbox(options, "Standard (Blizzard)", function()
         ns.Setting("theme", "standard"); refreshOptions()
     end)
-    options.cbStandard:SetPoint("TOPLEFT", 12, -82)
+    options.cbStandard:SetPoint("TOPLEFT", 12, -132)
     options.cbEllesmere = checkbox(options, "EllesmereUI", function()
         ns.Setting("theme", "ellesmere"); refreshOptions()
     end)
-    options.cbEllesmere:SetPoint("TOPLEFT", 12, -106)
+    options.cbEllesmere:SetPoint("TOPLEFT", 12, -156)
 
-    options.note = text(options, "GameFontHighlightSmall", 290, 1, 0.6, 0.2)
-    options.note:SetPoint("TOPLEFT", 15, -136)
+    options.note = text(options, "GameFontHighlightSmall", 310, 1, 0.6, 0.2)
+    options.note:SetPoint("TOPLEFT", 15, -186)
 
     options.reload = button(options, "Jetzt neu laden", 130, function()
         if ReloadUI then ReloadUI() end
@@ -471,13 +494,42 @@ local function buildMain()
         main:SetPoint("RIGHT", UIParent, "RIGHT", -80, 80)
     end
 
-    main.routeBtn = button(main, "", INNER - 28, toggleList)
+    -- Kopfzeile: Dungeon-Name (klickbar) mit kleinem Pfeil, darunter eine Trennlinie
+    local tb = CreateFrame("Button", nil, main)
+    tb:SetSize(INNER - 26, 22)
+    tb.label = tb:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+    tb.label:SetPoint("LEFT", 0, 0)
+    tb.label:SetJustifyH("LEFT")
+    if tb.label.SetWordWrap then tb.label:SetWordWrap(false) end
+    skin("font", tb.label)
+    tb.arrow = tb:CreateTexture(nil, "OVERLAY")
+    tb.arrow:SetSize(16, 16)
+    tb.arrow:SetTexture("Interface\\Buttons\\UI-ScrollBar-ScrollDownButton-Up")
+    tb:SetScript("OnClick", function() toggleList() end)
+    tb:SetScript("OnEnter", function(self)
+        self.label:SetAlpha(0.8)
+        if GameTooltip then
+            GameTooltip:SetOwner(self, "ANCHOR_BOTTOMLEFT")
+            GameTooltip:AddLine("Dungeon wechseln")
+            GameTooltip:Show()
+        end
+    end)
+    tb:SetScript("OnLeave", function(self)
+        self.label:SetAlpha(1)
+        if GameTooltip then GameTooltip:Hide() end
+    end)
+    main.routeBtn = tb
+    main.divider = main:CreateTexture(nil, "ARTWORK")
+    main.divider:SetHeight(1)
+    main.divider:SetWidth(INNER)
+    if main.divider.SetColorTexture then main.divider:SetColorTexture(1, 1, 1, 0.15) end
+
     local close = CreateFrame("Button", nil, main, "UIPanelCloseButton")
     close:SetPoint("TOPRIGHT", -2, -2)
     close:SetScript("OnClick", function() UI.Hide() end)
     skin("close", close)
 
-    main.status = text(main, "GameFontNormalSmall")
+    main.status = text(main, "GameFontHighlightSmall")
     main.ambig = text(main, "GameFontHighlightSmall", nil, 1, 0.6, 0.2)
     main.body = text(main, "GameFontHighlight")
     main.hint = text(main, "GameFontHighlightSmall", nil, 0.75, 0.85, 1)
@@ -515,14 +567,9 @@ local function buildMain()
         end
     end)
 
-    main.cbQuests = checkbox(main, "Alle Quests", function(on)
-        ns.Setting("showAllQuests", on); UI.Refresh()
-    end)
-    main.cbCheck = checkbox(main, "Prüfmodus", function(on)
-        ns.Setting("checkMode", on); UI.Refresh()
-    end)
-    main.exportBtn = button(main, "Export", 60, function() UI.ShowExport() end)
-    main.optBtn = button(main, "Optionen", 66, function() UI.ShowOptions() end)
+    main.progress = text(main, "GameFontDisableSmall", INNER - 170)
+    main.exportBtn = button(main, "Export", 74, function() UI.ShowExport() end)
+    main.optBtn = button(main, "Optionen", 86, function() UI.ShowOptions() end)
 
     main:Hide()
 end
@@ -550,18 +597,24 @@ end
 function UI.Refresh()
     if not main or not main:IsShown() then return end
     local route = ns.Current()
-    local y = -PAD
-    place(main.routeBtn, y)
-    y = y - 28
+    local y = -PAD + 2
+    local tb = main.routeBtn
+    place(tb, y)
+    tb.label:SetText(route and route.name or "Keine Route")
+    tb.label:SetTextColor(accentColor())
+    local tw = math.min(tb.label:GetStringWidth() or 200, INNER - 46)
+    tb.label:SetWidth(tw)
+    tb.arrow:ClearAllPoints()
+    tb.arrow:SetPoint("LEFT", tb, "LEFT", tw + 2, -1)
+    y = y - 26
+    place(main.divider, y)
+    y = y - 8
 
     if not route then
-        main.routeBtn:SetText("Keine Route")
         y = setLine(main.body, "Keine Routen geladen.", y)
         main:SetHeight(-y + PAD)
         return
     end
-
-    main.routeBtn:SetText(route.name)
     local steps = ns.GetSteps(route)
     local i = ns.FixIndex(route)
     local visible = ns.VisibleList(route)
@@ -573,16 +626,17 @@ function UI.Refresh()
     if not s or pos == 0 then
         y = setLine(main.status, "Keine sichtbaren Schritte", y)
         y = setLine(main.ambig, nil, y)
-        y = setLine(main.body, "Alle Schritte dieser Route sind Quest-Schritte für Quests, die nicht im Log sind. Haken bei 'Alle Quest-Schritte' setzen.", y)
+        y = setLine(main.body, "Alle Schritte dieser Route sind Quest-Schritte für Quests, die nicht im Log sind. In den Optionen 'Alle Quest-Schritte anzeigen' einschalten.", y)
         y = setLine(main.hint, nil, y)
         y = setLine(main.unsure, nil, y)
         y = setLine(main.info, nil, y)
         s = nil
     else
+        local sep = "  |cff666666-|r  "
         local status = (TYPE_COLOR[s.type] or "") .. (TYPE_LABEL[s.type] or "?") .. "|r"
-            .. "   Schritt " .. pos .. " / " .. #visible .. "   "
-            .. (s.verified and "|cff33ff33geprüft|r" or "|cffff9933ungeprüft|r")
-            .. (s.optional and "   |cffaaaaaa(optional)|r" or "")
+            .. sep .. "|cffaaaaaaSchritt " .. pos .. " von " .. #visible .. "|r"
+            .. sep .. (s.verified and "|cff33ff33geprüft|r" or "|cffff9933ungeprüft|r")
+            .. (s.optional and (sep .. "|cffaaaaaaoptional|r") or "")
         y = setLine(main.status, status, y)
         y = setLine(main.ambig, ns.ambiguous and "Mehrere Flügel möglich: oben auf den Namen klicken, falls es der falsche ist." or nil, y)
         y = setLine(main.body, (s.text ~= "" and s.text) or "(kein Text)", y)
@@ -624,15 +678,16 @@ function UI.Refresh()
         y = y - 26
     end
 
-    place(main.cbQuests, y, PAD - 4)
-    main.cbQuests:SetChecked(ns.Setting("showAllQuests") and true or false)
-    place(main.cbCheck, y, PAD + 92)
-    main.cbCheck:SetChecked(checkMode and true or false)
-    place(main.exportBtn, y, WIDTH - PAD - 130)
-    place(main.optBtn, y, WIDTH - PAD - 66)
-    y = y - 24
+    y = y - 4
+    local done = 0
+    for _, st in ipairs(steps) do if st.verified then done = done + 1 end end
+    main.progress:SetText(done .. " von " .. #steps .. " Schritten geprüft")
+    place(main.progress, y - 6)
+    place(main.exportBtn, y, WIDTH - PAD - 164)
+    place(main.optBtn, y, WIDTH - PAD - 86)
+    y = y - 22
 
-    main:SetHeight(-y + PAD - 2)
+    main:SetHeight(-y + PAD)
 end
 
 function UI.Show()

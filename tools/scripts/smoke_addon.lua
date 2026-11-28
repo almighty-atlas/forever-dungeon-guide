@@ -11,33 +11,35 @@ local main = ForeverDungeonGuideFrame
 assert(main and main:IsShown(), "Fenster sollte in der Instanz aufgehen")
 local function body() return main.body:GetText() end
 local function status() return main.status:GetText() end
-print("Route:", main.routeBtn:GetText())
-assert(main.routeBtn:GetText():find("Friedhof"), "erste SM-Route (Friedhof) erwartet")
+print("Route:", main.routeBtn.label:GetText())
+print("Fortschritt:", main.progress:GetText())
+assert(main.routeBtn.label:GetText():find("Friedhof"), "erste SM-Route (Friedhof) erwartet")
 assert(main.ambig:GetText():find("Flügel"), "Mehrdeutigkeits-Hinweis erwartet")
 -- Waffenkammer manuell waehlen
 main.routeBtn:Click()
 for _, f in ipairs(mock.frames) do if rawget(f, "route") and f.route.id == "SM_ARMORY" then f:Click() end end
-assert(main.routeBtn:GetText():find("Waffenkammer"))
+assert(main.routeBtn.label:GetText():find("Waffenkammer"))
 print("1:", status(), "|", body())
 
 -- Weiter / Zurueck
 main.next:Click(); print("2:", status(), "|", body())
-main.prev:Click(); assert(status():find("Schritt 1 /"))
+main.prev:Click(); assert(status():find("Schritt 1 von"))
 
 -- Quest-Filter: 1053 (Allianz) nicht im Log -> ausgeblendet, 1048 sichtbar
-local function visibleCount() return tonumber(status():match("/ (%d+)")) end
+local function visibleCount() return tonumber(status():match("von (%d+)")) end
 local n1 = visibleCount()
-main.cbQuests:SetChecked(true); main.cbQuests:GetScript("OnClick")(main.cbQuests)
+main.optBtn:Click(); local opt = ForeverDungeonGuideOptions
+opt.cbQuests:SetChecked(true); opt.cbQuests:GetScript("OnClick")(opt.cbQuests)
 local n2 = visibleCount()
 print("sichtbar ohne/mit allen Quests:", n1, n2)
 assert(n2 == n1 + 1)
-main.cbQuests:SetChecked(false); main.cbQuests:GetScript("OnClick")(main.cbQuests)
+opt.cbQuests:SetChecked(false); opt.cbQuests:GetScript("OnClick")(opt.cbQuests)
 
 -- Stimmt -> geprueft + weiter
 main.ok:Click()
 local steps = ForeverDungeonGuideDB.edits.SM_ARMORY.steps
 assert(steps[1].verified == true and steps[1].seenSubzone == "Waffenkammer")
-assert(status():find("Schritt 2 /"))
+assert(status():find("Schritt 2 von"))
 
 -- Aendern
 main.edit:Click()
@@ -74,7 +76,7 @@ assert(#steps == before - 1)
 -- Route wechseln
 main.routeBtn:Click()
 for _, f in ipairs(mock.frames) do if rawget(f, "route") and f.route.id == "RFD" then f:Click() end end
-assert(main.routeBtn:GetText():find("Klingenhauer"))
+assert(main.routeBtn.label:GetText():find("Klingenhauer"))
 print("RFD:", status(), "|", body())
 
 -- Export
@@ -86,7 +88,7 @@ assert(chunk, "Export muss gueltiges Lua sein")
 print(exp:sub(1, 600))
 
 -- Pruefmodus aus -> Buttons weg
-main.cbCheck:SetChecked(false); main.cbCheck:GetScript("OnClick")(main.cbCheck)
+opt.cbCheck:SetChecked(false); opt.cbCheck:GetScript("OnClick")(opt.cbCheck)
 assert(not main.ok:IsShown())
 
 -- Zuruecksetzen

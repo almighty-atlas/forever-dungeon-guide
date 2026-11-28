@@ -55,7 +55,7 @@ opt.reload:Click(); assert(mock.reloaded)
 calls = run("ellesmere")
 print("Skin-Aufrufe:", calls.Shell, calls.Button, calls.Checkbox, calls.Font, calls.CloseButton)
 assert(calls.Shell >= 1 and calls.Shell_last == ForeverDungeonGuideFrame or calls.Shell >= 1)
-assert(calls.Button >= 8 and calls.Checkbox >= 2 and calls.Font >= 5 and calls.CloseButton == 1)
+assert(calls.Button >= 8 and calls.Font >= 5 and calls.CloseButton == 1)
 -- spaeter erzeugte Fenster werden sofort geskinnt
 local before = calls.Shell
 ForeverDungeonGuideFrame.exportBtn:Click()
@@ -63,5 +63,7 @@ assert(calls.Shell == before + 1, "Export-Fenster sollte geskinnt werden") -- Sc
 ForeverDungeonGuideFrame:Show()
 ForeverDungeonGuideFrame.edit:Click()
 assert(calls.EditBox == 1 and calls.Panel >= 2, "Editor sollte geskinnt werden")
+ForeverDungeonGuideFrame.optBtn:Click()
+assert(calls.Checkbox >= 5, "Optionen-Haken sollten geskinnt werden")
 for _, l in ipairs(ForeverDungeonGuideDB.diag) do assert(not l:find("FEHLER") and not l:find("Skin%-Fehler"), l) end
 print("SMOKE OK")
