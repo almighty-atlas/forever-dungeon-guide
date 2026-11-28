@@ -12,7 +12,8 @@ ns.Routes = ns.Routes or {}
 table.insert(ns.Routes, {
     id      = "SM_ARMORY",                -- eindeutig, Grossbuchstaben
     name    = "Scharlachrotes Kloster: Waffenkammer",
-    level   = "34-42",                    -- Info, optional
+    short   = "Kloster: Waffenkammer",    -- optional, kurzer Name fuer die Auswahlliste
+    level   = "34-42",                    -- Info + Sortierung der Auswahlliste
     -- Erkennung (Phase 1). Werte aus der Probe eintragen, solange unbekannt: nil.
     match   = {
         instanceID = 189,                 -- 8. Rueckgabewert von GetInstanceInfo()

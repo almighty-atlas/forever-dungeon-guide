@@ -20,6 +20,7 @@ local _, ns = ...
 ns.Routes = ns.Routes or {}
 table.insert(ns.Routes, {
     id    = "SM_GRAVEYARD",
+    short = "Kloster: Friedhof",
     name  = "Scharlachrotes Kloster: Friedhof",
     level = "30-38",
     match = {

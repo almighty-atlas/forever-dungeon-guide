@@ -190,31 +190,65 @@ local function countUnverified(route)
     return n
 end
 
+local LIST_COL_W, LIST_ROW_H = 230, 20
+
+local function minLevel(r)
+    return tonumber(string.match(r.level or "", "^(%d+)")) or 99
+end
+
+-- Routen nach Mindestlevel sortiert (stabil: bei gleichem Level TOC-Reihenfolge)
+local function sortedRoutes()
+    local t = {}
+    for i, r in ipairs(ns.Routes) do t[i] = { r = r, i = i } end
+    table.sort(t, function(a, b)
+        local la, lb = minLevel(a.r), minLevel(b.r)
+        if la ~= lb then return la < lb end
+        return a.i < b.i
+    end)
+    local out = {}
+    for i, e in ipairs(t) do out[i] = e.r end
+    return out
+end
+
 local function buildList()
-    list = newFrame("ForeverDungeonGuideList", main, 0.95, "panel")
+    list = newFrame("ForeverDungeonGuideList", main, 0.97, "panel")
     list:SetFrameStrata("DIALOG")
+    list:SetClampedToScreen(true)
     list.buttons = {}
-    for i, r in ipairs(ns.Routes) do
-        local b = button(list, r.name, INNER, function()
+    local routes = sortedRoutes()
+    local rows = math.ceil(#routes / 2)
+    for i, r in ipairs(routes) do
+        local b = button(list, "", LIST_COL_W, function()
             ns.Select(r.id)
             ns.ambiguous = false
             list:Hide()
             UI.Refresh()
         end)
-        b:SetPoint("TOPLEFT", 8, -8 - (i - 1) * 24)
+        b:SetHeight(LIST_ROW_H)
+        local fs = b.GetFontString and b:GetFontString()
+        if type(fs) == "table" and fs.SetFontObject and GameFontHighlightSmall then
+            fs:SetFontObject(GameFontHighlightSmall)
+        end
+        -- spaltenweise fuellen: links die niedrigen Level, rechts die hohen
+        local col = (i <= rows) and 0 or 1
+        local row = (i <= rows) and (i - 1) or (i - 1 - rows)
+        b:SetPoint("TOPLEFT", 8 + col * (LIST_COL_W + 4), -8 - row * (LIST_ROW_H + 2))
         b.route = r
         list.buttons[i] = b
     end
-    list:SetSize(INNER + 16, #ns.Routes * 24 + 14)
+    list:SetSize(2 * LIST_COL_W + 20, rows * (LIST_ROW_H + 2) + 14)
     list:Hide()
 end
 
 local function toggleList()
     if not list then buildList() end
     if list:IsShown() then list:Hide() return end
+    local current = ns.Current()
     for _, b in ipairs(list.buttons) do
-        local open = countUnverified(b.route)
-        b:SetText(b.route.name .. (open > 0 and ("  (" .. open .. " offen)") or "  (fertig geprüft)"))
+        local r = b.route
+        local open = countUnverified(r)
+        local color = (r == current) and "|cffffd100" or (open == 0 and "|cff33ff33" or "|cffffffff")
+        b:SetText(color .. (r.short or r.name) .. "|r |cff999999" .. (r.level or "") .. "|r")
     end
     list:ClearAllPoints()
     list:SetPoint("TOPLEFT", main.routeBtn, "BOTTOMLEFT", -8, 0)
