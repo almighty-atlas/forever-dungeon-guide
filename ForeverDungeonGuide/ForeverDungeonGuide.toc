@@ -34,6 +34,13 @@ Routes\Maraudon.lua
 Routes\AlcazPrison.lua
 Routes\SunkenTemple.lua
 Routes\BlackrockDepths.lua
+Routes\LowerBlackrockSpire.lua
+Routes\DireMaulEast.lua
+Routes\DireMaulWest.lua
+Routes\DireMaulNorth.lua
+Routes\UpperBlackrockSpire.lua
+Routes\StratholmeLive.lua
+Routes\StratholmeUndead.lua
 UI.lua
 Minimap.lua
 Theme.lua
