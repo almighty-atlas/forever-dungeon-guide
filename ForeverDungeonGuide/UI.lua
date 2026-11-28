@@ -1,0 +1,561 @@
+-- ForeverDungeonGuide - Oberflaeche: Hauptfenster, Bearbeiten-Dialog, Dungeon-Liste, Export.
+
+local _, ns = ...
+local UI = {}
+ns.UI = UI
+
+local WIDTH = 340
+local PAD = 12
+local INNER = WIDTH - 2 * PAD
+
+local TYPE_LABEL = { move = "Weg", boss = "Boss", quest = "Quest" }
+local TYPE_COLOR = { move = "|cffffffff", boss = "|cffff6060", quest = "|cffffd100" }
+local TYPE_ORDER = { "move", "boss", "quest" }
+
+local main, editor, list, export
+
+---------------------------------------------------------------------------
+-- Bausteine
+---------------------------------------------------------------------------
+
+local function applyBackdrop(f, alpha)
+    if not f.SetBackdrop then return end
+    f:SetBackdrop({
+        bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
+        edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+        tile = true, tileSize = 16, edgeSize = 16,
+        insets = { left = 4, right = 4, top = 4, bottom = 4 },
+    })
+    f:SetBackdropColor(0, 0, 0, alpha or 0.85)
+    f:SetBackdropBorderColor(0.6, 0.6, 0.6, 1)
+end
+
+local function newFrame(name, parent, alpha)
+    local tmpl = BackdropTemplateMixin and "BackdropTemplate" or nil
+    local f = CreateFrame("Frame", name, parent or UIParent, tmpl)
+    applyBackdrop(f, alpha)
+    return f
+end
+
+local function makeMovable(f, onStop)
+    f:SetMovable(true)
+    f:EnableMouse(true)
+    f:SetClampedToScreen(true)
+    f:RegisterForDrag("LeftButton")
+    f:SetScript("OnDragStart", f.StartMoving)
+    f:SetScript("OnDragStop", function(self)
+        self:StopMovingOrSizing()
+        if onStop then onStop(self) end
+    end)
+end
+
+local function closeOnEscape(name)
+    if type(UISpecialFrames) == "table" then table.insert(UISpecialFrames, name) end
+end
+
+local function button(parent, text, width, onClick)
+    local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
+    b:SetSize(width, 22)
+    b:SetText(text)
+    b:SetScript("OnClick", function(self)
+        local ok, err = pcall(onClick, self)
+        if not ok then ns.Diag("FEHLER Button '" .. text .. "': " .. ns.Str(err)) end
+    end)
+    return b
+end
+
+local function setEnabled(b, on)
+    if b.SetEnabled then b:SetEnabled(on) elseif on then b:Enable() else b:Disable() end
+end
+
+local function checkbox(parent, label, onClick)
+    local cb = CreateFrame("CheckButton", nil, parent, "UICheckButtonTemplate")
+    cb:SetSize(22, 22)
+    local fs = rawget(cb, "Text") or rawget(cb, "text")
+    if type(fs) ~= "table" then
+        fs = cb:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        fs:SetPoint("LEFT", cb, "RIGHT", 2, 0)
+    end
+    fs:SetText(label)
+    cb:SetScript("OnClick", function(self)
+        local ok, err = pcall(onClick, self:GetChecked() and true or false)
+        if not ok then ns.Diag("FEHLER Checkbox '" .. label .. "': " .. ns.Str(err)) end
+    end)
+    return cb
+end
+
+local function text(parent, font, width)
+    local fs = parent:CreateFontString(nil, "OVERLAY", font)
+    fs:SetJustifyH("LEFT")
+    fs:SetJustifyV("TOP")
+    fs:SetWidth(width or INNER)
+    if fs.SetWordWrap then fs:SetWordWrap(true) end
+    return fs
+end
+
+-- Mehrzeiliges Eingabefeld mit Rahmen
+local function textArea(parent, width, height)
+    local box = newFrame(nil, parent, 0.6)
+    box:SetSize(width, height)
+    local eb = CreateFrame("EditBox", nil, box)
+    eb:SetMultiLine(true)
+    eb:SetAutoFocus(false)
+    eb:SetFontObject(ChatFontNormal)
+    eb:SetWidth(width - 14)
+    eb:SetPoint("TOPLEFT", 7, -6)
+    eb:SetMaxLetters(400)
+    eb:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+    box:EnableMouse(true)
+    box:SetScript("OnMouseDown", function() eb:SetFocus() end)
+    box.edit = eb
+    return box
+end
+
+local function trim(s)
+    return (string.gsub(s or "", "^%s*(.-)%s*$", "%1"))
+end
+
+---------------------------------------------------------------------------
+-- Dungeon-Liste
+---------------------------------------------------------------------------
+
+local function countUnverified(route)
+    local n = 0
+    for _, s in ipairs(ns.GetSteps(route)) do
+        if not s.verified then n = n + 1 end
+    end
+    return n
+end
+
+local function buildList()
+    list = newFrame("ForeverDungeonGuideList", main, 0.95)
+    list:SetFrameStrata("DIALOG")
+    list.buttons = {}
+    for i, r in ipairs(ns.Routes) do
+        local b = button(list, r.name, INNER, function()
+            ns.Select(r.id)
+            ns.ambiguous = false
+            list:Hide()
+            UI.Refresh()
+        end)
+        b:SetPoint("TOPLEFT", 8, -8 - (i - 1) * 24)
+        b.route = r
+        list.buttons[i] = b
+    end
+    list:SetSize(INNER + 16, #ns.Routes * 24 + 14)
+    list:Hide()
+end
+
+local function toggleList()
+    if not list then buildList() end
+    if list:IsShown() then list:Hide() return end
+    for _, b in ipairs(list.buttons) do
+        local open = countUnverified(b.route)
+        b:SetText(b.route.name .. (open > 0 and ("  (" .. open .. " offen)") or "  (fertig geprüft)"))
+    end
+    list:ClearAllPoints()
+    list:SetPoint("TOPLEFT", main.routeBtn, "BOTTOMLEFT", -8, 0)
+    list:Show()
+end
+
+---------------------------------------------------------------------------
+-- Bearbeiten-Dialog
+---------------------------------------------------------------------------
+
+local function editorSetType(t)
+    editor.stepType = t
+    editor.typeBtn:SetText("Typ: " .. TYPE_LABEL[t] .. "  (klicken zum Wechseln)")
+    if t == "quest" then editor.questRow:Show() else editor.questRow:Hide() end
+end
+
+local function buildEditor()
+    editor = newFrame("ForeverDungeonGuideEditor", UIParent, 0.95)
+    editor:SetSize(360, 330)
+    editor:SetPoint("CENTER")
+    editor:SetFrameStrata("DIALOG")
+    makeMovable(editor)
+    closeOnEscape("ForeverDungeonGuideEditor")
+
+    editor.title = editor:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    editor.title:SetPoint("TOP", 0, -12)
+
+    editor.typeBtn = button(editor, "", 330, function()
+        local idx = 1
+        for i, t in ipairs(TYPE_ORDER) do if t == editor.stepType then idx = i end end
+        editorSetType(TYPE_ORDER[idx % #TYPE_ORDER + 1])
+    end)
+    editor.typeBtn:SetPoint("TOPLEFT", 15, -34)
+
+    local l1 = text(editor, "GameFontNormalSmall", 330)
+    l1:SetPoint("TOPLEFT", 15, -64)
+    l1:SetText("Anweisung (kurz: Landmarke, links/rechts, Treppe, Tür):")
+    editor.textBox = textArea(editor, 330, 80)
+    editor.textBox:SetPoint("TOPLEFT", 15, -78)
+
+    local l2 = text(editor, "GameFontNormalSmall", 330)
+    l2:SetPoint("TOPLEFT", 15, -164)
+    l2:SetText("Tipp (optional, z. B. Taktik oder Gefahr):")
+    editor.hintBox = textArea(editor, 330, 50)
+    editor.hintBox:SetPoint("TOPLEFT", 15, -178)
+
+    editor.textBox.edit:SetScript("OnTabPressed", function() editor.hintBox.edit:SetFocus() end)
+    editor.hintBox.edit:SetScript("OnTabPressed", function() editor.textBox.edit:SetFocus() end)
+
+    editor.questRow = CreateFrame("Frame", nil, editor)
+    editor.questRow:SetSize(330, 24)
+    editor.questRow:SetPoint("TOPLEFT", 15, -236)
+    local l3 = text(editor.questRow, "GameFontNormalSmall", 70)
+    l3:SetPoint("LEFT", 0, 0)
+    l3:SetText("Quest-ID:")
+    editor.questBox = CreateFrame("EditBox", nil, editor.questRow, "InputBoxTemplate")
+    editor.questBox:SetSize(80, 20)
+    editor.questBox:SetPoint("LEFT", 75, 0)
+    editor.questBox:SetAutoFocus(false)
+    editor.questBox:SetNumeric(true)
+    editor.questBox:SetMaxLetters(7)
+
+    editor.verified = checkbox(editor, "geprüft (stimmt so im Spiel)", function() end)
+    editor.verified:SetPoint("TOPLEFT", 12, -262)
+
+    editor.error = text(editor, "GameFontRedSmall", 330)
+    editor.error:SetPoint("TOPLEFT", 15, -288)
+
+    local save = button(editor, "Speichern", 120, function() UI.SaveEditor() end)
+    save:SetPoint("BOTTOMLEFT", 15, 12)
+    local cancel = button(editor, "Abbrechen", 120, function() editor:Hide() end)
+    cancel:SetPoint("BOTTOMRIGHT", -15, 12)
+    editor:Hide()
+end
+
+-- mode: "edit" (Schritt i aendern) oder "insert" (neuen Schritt nach i)
+function UI.OpenEditor(route, i, mode)
+    if not editor then buildEditor() end
+    editor.route, editor.index, editor.mode = route, i, mode
+    local s = ns.GetSteps(route)[i] or {}
+    editor.error:SetText("")
+    if mode == "insert" then
+        editor.title:SetText("Neuer Schritt nach Schritt " .. (UI.visiblePos or i))
+        editorSetType("move")
+        editor.textBox.edit:SetText("")
+        editor.hintBox.edit:SetText("")
+        editor.questBox:SetText("")
+        editor.verified:SetChecked(true)
+    else
+        editor.title:SetText("Schritt " .. (UI.visiblePos or i) .. " ändern")
+        editorSetType(s.type or "move")
+        editor.textBox.edit:SetText(s.text or "")
+        editor.hintBox.edit:SetText(s.hint or "")
+        editor.questBox:SetText(s.questID and tostring(s.questID) or "")
+        editor.verified:SetChecked(s.verified and true or false)
+    end
+    editor:Show()
+    editor.textBox.edit:SetFocus()
+end
+
+function UI.SaveEditor()
+    local fields = {
+        type = editor.stepType,
+        text = trim(editor.textBox.edit:GetText()),
+        hint = trim(editor.hintBox.edit:GetText()),
+        verified = editor.verified:GetChecked() and true or false,
+    }
+    if fields.text == "" then
+        editor.error:SetText("Bitte eine Anweisung eintragen.")
+        return
+    end
+    if fields.type == "quest" then
+        fields.questID = tonumber(editor.questBox:GetText())
+        if not fields.questID then
+            editor.error:SetText("Quest-Schritte brauchen eine Quest-ID.")
+            return
+        end
+    end
+    if editor.mode == "insert" then
+        ns.InsertStep(editor.route, editor.index, fields)
+    else
+        ns.UpdateStep(editor.route, editor.index, fields)
+    end
+    editor:Hide()
+    UI.Refresh()
+end
+
+---------------------------------------------------------------------------
+-- Export-Fenster
+---------------------------------------------------------------------------
+
+local function buildExport()
+    export = newFrame("ForeverDungeonGuideExport", UIParent, 0.95)
+    export:SetSize(600, 420)
+    export:SetPoint("CENTER")
+    export:SetFrameStrata("DIALOG")
+    makeMovable(export)
+    closeOnEscape("ForeverDungeonGuideExport")
+
+    local title = text(export, "GameFontNormal", 570)
+    title:SetPoint("TOPLEFT", 15, -12)
+    title:SetText("Export: Strg+A und Strg+C drücken, dann den Text an Claude schicken.")
+
+    local scroll = CreateFrame("ScrollFrame", "ForeverDungeonGuideExportScroll", export, "UIPanelScrollFrameTemplate")
+    scroll:SetPoint("TOPLEFT", 15, -34)
+    scroll:SetPoint("BOTTOMRIGHT", -34, 44)
+    local eb = CreateFrame("EditBox", nil, scroll)
+    eb:SetMultiLine(true)
+    eb:SetAutoFocus(false)
+    eb:SetFontObject(ChatFontNormal)
+    eb:SetWidth(540)
+    eb:SetScript("OnEscapePressed", function() export:Hide() end)
+    scroll:SetScrollChild(eb)
+    export.edit = eb
+
+    local close = button(export, "Schließen", 120, function() export:Hide() end)
+    close:SetPoint("BOTTOMRIGHT", -15, 12)
+    local reset = button(export, "Meine Änderungen an dieser Route verwerfen", 300, function()
+        if StaticPopup_Show then StaticPopup_Show("FDG_RESET_ROUTE", ns.Current().name) end
+    end)
+    reset:SetPoint("BOTTOMLEFT", 15, 12)
+    export:Hide()
+end
+
+function UI.ShowExport()
+    if not export then buildExport() end
+    export.edit:SetText(ns.BuildExport())
+    export:Show()
+    export.edit:SetFocus()
+    export.edit:HighlightText()
+end
+
+---------------------------------------------------------------------------
+-- Hauptfenster
+---------------------------------------------------------------------------
+
+local function savePosition(self)
+    local point, _, relPoint, x, y = self:GetPoint()
+    ns.CharSetting("pos", { point, relPoint, x, y })
+end
+
+local function buildMain()
+    main = newFrame("ForeverDungeonGuideFrame", UIParent)
+    main:SetSize(WIDTH, 200)
+    main:SetFrameStrata("MEDIUM")
+    makeMovable(main, savePosition)
+    local pos = ns.CharSetting("pos")
+    if type(pos) == "table" and pos[1] then
+        main:SetPoint(pos[1], UIParent, pos[2], pos[3], pos[4])
+    else
+        main:SetPoint("RIGHT", UIParent, "RIGHT", -80, 80)
+    end
+
+    main.routeBtn = button(main, "", INNER - 28, toggleList)
+    local close = CreateFrame("Button", nil, main, "UIPanelCloseButton")
+    close:SetPoint("TOPRIGHT", -2, -2)
+    close:SetScript("OnClick", function() UI.Hide() end)
+
+    main.status = text(main, "GameFontNormalSmall")
+    main.ambig = text(main, "GameFontHighlightSmall")
+    main.ambig:SetTextColor(1, 0.6, 0.2)
+    main.body = text(main, "GameFontHighlight")
+    main.hint = text(main, "GameFontHighlightSmall")
+    main.hint:SetTextColor(0.75, 0.85, 1)
+    main.unsure = text(main, "GameFontHighlightSmall")
+    main.unsure:SetTextColor(1, 0.6, 0.2)
+    main.info = text(main, "GameFontDisableSmall")
+
+    local half = (INNER - 6) / 2
+    main.prev = button(main, "< Zurück", half, function()
+        ns.Step(ns.Current(), -1); UI.Refresh()
+    end)
+    main.next = button(main, "Weiter >", half, function()
+        ns.Step(ns.Current(), 1); UI.Refresh()
+    end)
+
+    local q = (INNER - 9) / 4
+    main.ok = button(main, "Stimmt", q, function()
+        local r = ns.Current()
+        ns.MarkVerified(r, ns.GetIndex(r))
+        ns.Step(r, 1)
+        UI.Refresh()
+    end)
+    main.edit = button(main, "Ändern", q, function()
+        local r = ns.Current()
+        UI.OpenEditor(r, ns.GetIndex(r), "edit")
+    end)
+    main.add = button(main, "+ Neu", q, function()
+        local r = ns.Current()
+        UI.OpenEditor(r, ns.GetIndex(r), "insert")
+    end)
+    main.del = button(main, "Löschen", q, function()
+        local r = ns.Current()
+        if StaticPopup_Show then
+            StaticPopup_Show("FDG_DELETE_STEP", tostring(UI.visiblePos or ns.GetIndex(r)), nil,
+                { route = r, index = ns.GetIndex(r) })
+        end
+    end)
+
+    main.cbQuests = checkbox(main, "Alle Quest-Schritte", function(on)
+        ns.Setting("showAllQuests", on); UI.Refresh()
+    end)
+    main.cbCheck = checkbox(main, "Prüfmodus", function(on)
+        ns.Setting("checkMode", on); UI.Refresh()
+    end)
+    main.exportBtn = button(main, "Export", 70, function() UI.ShowExport() end)
+
+    main:Hide()
+end
+
+local function place(widget, y, x)
+    widget:ClearAllPoints()
+    widget:SetPoint("TOPLEFT", main, "TOPLEFT", x or PAD, y)
+end
+
+-- Text setzen und Hoehe liefern; leere Texte werden ausgeblendet.
+local function setLine(fs, value, y)
+    if value == nil or value == "" then
+        fs:SetText("")
+        fs:Hide()
+        return y
+    end
+    fs:SetText(value)
+    fs:Show()
+    place(fs, y)
+    local h = fs:GetStringHeight() or 12
+    if h < 10 then h = 12 end
+    return y - h - 6
+end
+
+function UI.Refresh()
+    if not main or not main:IsShown() then return end
+    local route = ns.Current()
+    local y = -PAD
+    place(main.routeBtn, y)
+    y = y - 28
+
+    if not route then
+        main.routeBtn:SetText("Keine Route")
+        y = setLine(main.body, "Keine Routen geladen.", y)
+        main:SetHeight(-y + PAD)
+        return
+    end
+
+    main.routeBtn:SetText(route.name .. "  (wechseln)")
+    local steps = ns.GetSteps(route)
+    local i = ns.FixIndex(route)
+    local visible = ns.VisibleList(route)
+    local pos = 0
+    for k, idx in ipairs(visible) do if idx == i then pos = k end end
+    UI.visiblePos = pos
+    local s = steps[i]
+
+    if not s or pos == 0 then
+        y = setLine(main.status, "Keine sichtbaren Schritte", y)
+        y = setLine(main.ambig, nil, y)
+        y = setLine(main.body, "Alle Schritte dieser Route sind Quest-Schritte für Quests, die nicht im Log sind. Haken bei 'Alle Quest-Schritte' setzen.", y)
+        y = setLine(main.hint, nil, y)
+        y = setLine(main.unsure, nil, y)
+        y = setLine(main.info, nil, y)
+        s = nil
+    else
+        local status = (TYPE_COLOR[s.type] or "") .. (TYPE_LABEL[s.type] or "?") .. "|r"
+            .. "   Schritt " .. pos .. " / " .. #visible .. "   "
+            .. (s.verified and "|cff33ff33geprüft|r" or "|cffff9933ungeprüft|r")
+            .. (s.optional and "   |cffaaaaaa(optional)|r" or "")
+        y = setLine(main.status, status, y)
+        y = setLine(main.ambig, ns.ambiguous and "Mehrere Flügel möglich: oben auf den Namen klicken, falls es der falsche ist." or nil, y)
+        y = setLine(main.body, (s.text ~= "" and s.text) or "(kein Text)", y)
+        y = setLine(main.hint, s.hint and ("Tipp: " .. s.hint) or nil, y)
+        y = setLine(main.unsure, (s.uncertain and not s.verified) and ("Unsicher: " .. s.uncertain) or nil, y)
+
+        local info = {}
+        local area = s.seenSubzone or s.subzone
+        if area then info[#info + 1] = "Bereich: " .. area end
+        if s.type == "quest" then
+            info[#info + 1] = "Quest " .. ns.Str(s.questID)
+                .. (ns.IsOnQuest(s.questID) and " (im Log)" or " (nicht im Log)")
+        end
+        if s.faction then info[#info + 1] = (s.faction == "Horde" and "Horde" or "Allianz") end
+        y = setLine(main.info, #info > 0 and table.concat(info, "   ") or nil, y)
+    end
+
+    y = y - 4
+    place(main.prev, y)
+    place(main.next, y, PAD + (INNER - 6) / 2 + 6)
+    setEnabled(main.prev, pos > 1)
+    setEnabled(main.next, pos > 0 and pos < #visible)
+    y = y - 26
+
+    local checkMode = ns.Setting("checkMode")
+    local q = (INNER - 9) / 4
+    for k, b in ipairs({ main.ok, main.edit, main.add, main.del }) do
+        if checkMode then
+            place(b, y, PAD + (k - 1) * (q + 3))
+            b:Show()
+        else
+            b:Hide()
+        end
+    end
+    if checkMode then
+        setEnabled(main.ok, s ~= nil)
+        setEnabled(main.edit, s ~= nil)
+        setEnabled(main.del, s ~= nil and #steps > 1)
+        y = y - 26
+    end
+
+    place(main.cbQuests, y, PAD - 4)
+    main.cbQuests:SetChecked(ns.Setting("showAllQuests") and true or false)
+    place(main.cbCheck, y, PAD + 140)
+    main.cbCheck:SetChecked(checkMode and true or false)
+    place(main.exportBtn, y, WIDTH - PAD - 70)
+    y = y - 24
+
+    main:SetHeight(-y + PAD - 2)
+end
+
+function UI.Show()
+    if not main then return end
+    main:Show()
+    ns.CharSetting("shown", true)
+    UI.Refresh()
+end
+
+function UI.Hide()
+    if not main then return end
+    main:Hide()
+    if list then list:Hide() end
+    ns.CharSetting("shown", false)
+end
+
+function UI.Toggle()
+    if not main then return end
+    if main:IsShown() then UI.Hide() else UI.Show() end
+end
+
+function UI.Init()
+    buildMain()
+
+    if type(StaticPopupDialogs) == "table" then
+        StaticPopupDialogs["FDG_DELETE_STEP"] = {
+            text = "Schritt %s wirklich löschen?",
+            button1 = YES or "Ja",
+            button2 = NO or "Nein",
+            OnAccept = function(_, data)
+                if data and data.route then
+                    ns.DeleteStep(data.route, data.index)
+                    UI.Refresh()
+                end
+            end,
+            timeout = 0, whileDead = true, hideOnEscape = true,
+        }
+        StaticPopupDialogs["FDG_RESET_ROUTE"] = {
+            text = "Alle deine Änderungen an '%s' verwerfen? Danach gilt wieder die Version aus dem Addon.",
+            button1 = YES or "Ja",
+            button2 = NO or "Nein",
+            OnAccept = function()
+                ns.ResetEdits(ns.Current())
+                if export and export:IsShown() then export.edit:SetText(ns.BuildExport()) end
+                UI.Refresh()
+            end,
+            timeout = 0, whileDead = true, hideOnEscape = true,
+        }
+    end
+
+    if ns.CharSetting("shown") then UI.Show() end
+end

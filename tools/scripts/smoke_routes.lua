@@ -4,7 +4,7 @@ local dir = "ForeverDungeonGuide/Routes"
 local TYPES = { move = true, boss = true, quest = true }
 local FACTIONS = { Alliance = true, Horde = true }
 local KNOWN = { type = 1, text = 1, verified = 1, hint = 1, subzone = 1, boss = 1,
-    questID = 1, faction = 1, optional = 1, uncertain = 1 }
+    questID = 1, faction = 1, optional = 1, uncertain = 1, seenSubzone = 1 }
 
 local errors = 0
 local function err(file, msg)

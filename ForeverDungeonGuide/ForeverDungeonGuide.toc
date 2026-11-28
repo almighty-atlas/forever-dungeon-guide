@@ -1,0 +1,14 @@
+## Interface: 16001
+## Title: Forever Dungeon Guide
+## Notes: Schritt-fuer-Schritt-Wegbeschreibungen fuer Dungeons. /fdg
+## Author: forever-dungeon-guide
+## Version: 0.1.0
+## SavedVariables: ForeverDungeonGuideDB
+## SavedVariablesPerCharacter: ForeverDungeonGuideCharDB
+## AddonCompartmentFunc: ForeverDungeonGuide_OnCompartmentClick
+
+Core.lua
+Routes\SM_Armory.lua
+Routes\SM_Cathedral.lua
+Routes\RazorfenDowns.lua
+UI.lua

@@ -8,9 +8,9 @@ Schritt, du klickst selbst auf „Weiter“. Kein Auto-Tracking.
 
 | Pfad | Zweck |
 |---|---|
-| `ForeverDungeonGuide/` | Das eigentliche Addon (Phase 1, in Arbeit) |
-| `ForeverDungeonGuide/Routes/` | Eine Lua-Datei pro Dungeon mit den Schritten (Phase 2) |
-| `tools/FDG_Probe/` | Test-Addon: prüft, welche APIs der Forever-Client liefert (Phase 0) |
+| `ForeverDungeonGuide/` | Das eigentliche Addon |
+| `ForeverDungeonGuide/Routes/` | Eine Lua-Datei pro Dungeon mit den Schritten |
+| `tools/FDG_Probe/` | Optionales Test-Addon für API-Fragen |
 | `tools/scripts/` | Mock der WoW-API + Smoke-Tests (laufen ohne Spiel, nur Lua 5.1) |
 
 ## Installation (CachyOS, WoW über Wine)
@@ -38,18 +38,17 @@ Repo sofort im Spiel an (`/reload` genügt).
 
 3. Symlinks anlegen:
    ```bash
-   # Phase 0: Probe-Addon
-   ln -sfn "$REPO/tools/FDG_Probe" "$ADDONS/FDG_Probe"
-   # ab Phase 1: eigentliches Addon
    ln -sfn "$REPO/ForeverDungeonGuide" "$ADDONS/ForeverDungeonGuide"
+   # nur bei Bedarf: Test-Addon
+   # ln -sfn "$REPO/tools/FDG_Probe" "$ADDONS/FDG_Probe"
    ls -l "$ADDONS"
    ```
    Wine folgt Linux-Symlinks problemlos. Wichtig: Der Link-Name muss exakt dem
    Namen der `.toc`-Datei entsprechen (`FDG_Probe`, `ForeverDungeonGuide`).
 
 4. Im Spiel: Charakterauswahl → **AddOns** → Addon aktivieren. Falls es als
-   „veraltet“ markiert ist: Haken bei **„Veraltete AddOns laden“** setzen und der
-   Probe-Ausgabe die richtige Interface-Nummer entnehmen (siehe unten).
+   „veraltet“ markiert ist: Haken bei **„Veraltete AddOns laden“** setzen. Welche
+   Interface-Nummer der Client meldet, steht später im Export (`interface=`).
 
 ### Deinstallieren
 ```bash
@@ -67,26 +66,43 @@ $WOW/_forever_/WTF/Account/<ACCOUNTNAME>/<Realm>/<Charakter>/SavedVariables/Fore
 
 Schnell anzeigen:
 ```bash
-find "$WOW/_forever_/WTF" -name "FDG_Probe.lua" -exec cat {} \;
+find "$WOW/_forever_/WTF" -name "ForeverDungeonGuide.lua" -exec cat {} \;
 ```
 
-## Phase 0 – FDG_Probe
+## Benutzung
 
-Befehle im Spiel:
+Das Fenster geht im Dungeon von selbst auf. Sonst öffnest du es mit `/fdg` oder über
+den AddOn-Knopf an der Minimap, falls dein Client ihn hat.
 
-| Befehl | Wirkung |
+- Oben steht der Dungeon. Ein Klick darauf öffnet die Liste zum Wechseln, z. B. für
+  einen anderen Flügel des Klosters.
+- **< Zurück / Weiter >** blättert durch die Schritte.
+- **Alle Quest-Schritte**: zeigt auch Quest-Schritte zu Quests, die du nicht im Log hast.
+
+### Route prüfen (Prüfmodus)
+
+Solange der Haken **Prüfmodus** gesetzt ist, gibt es eine zweite Knopfreihe:
+
+| Knopf | Wirkung |
 |---|---|
-| `/fdgprobe` | Snapshot: Build/Interface-Nummer, Zone/Subzone, `GetInstanceInfo`, Karten-ID, Position, Blickrichtung, Ziel-NPC-ID |
-| `/fdgprobe mark <Text>` | Snapshot mit eigener Notiz, z. B. `/fdgprobe mark Treppe oben links` |
-| `/fdgprobe quest <ID>` | Testet alle Quest-APIs für eine Quest-ID |
-| `/fdgprobe quests` | Listet alle Quests im Log mit ihrer ID |
-| `/fdgprobe events` | Zeigt, welche Events registriert werden konnten und wie oft sie gefeuert haben |
-| `/fdgprobe copy` | Öffnet ein Fenster mit dem ganzen Log (Strg+A, Strg+C) |
-| `/fdgprobe clear` | Log leeren |
+| **Stimmt** | Schritt als geprüft markieren und zum nächsten springen. Der aktuelle Bereichsname (Minimap) wird dabei mitgespeichert. |
+| **Ändern** | Text, Tipp, Typ (Weg/Boss/Quest) und Quest-ID bearbeiten |
+| **+ Neu** | Neuen Schritt hinter dem aktuellen einfügen |
+| **Löschen** | Schritt entfernen (mit Rückfrage) |
+| **Export** | Alle deine Änderungen als Text, dazu ein Diagnose-Protokoll. Mit Strg+A und Strg+C kopieren und an Claude schicken. |
 
-Automatisch protokolliert werden: Betreten einer Instanz (Snapshot),
-Subzonen-Wechsel, `ENCOUNTER_START/END`, `BOSS_KILL`, Tode aus dem Combat-Log,
-neue Nameplates (mit NPC-ID) und Quest-Annahme/-Abgabe.
+Gelbe „Unsicher“-Zeilen zeigen, wo sich die Quellen widersprechen oder nur Classic
+abdecken. Genau dort lohnt sich ein genauer Blick.
+
+Änderungen gelten für alle deine Charaktere. Der Fortschritt (aktueller Schritt) wird
+pro Charakter gespeichert.
+
+## FDG_Probe (optional)
+
+`tools/FDG_Probe/` ist ein reines Test-Addon für tiefere API-Fragen. Du brauchst es
+nur, wenn Claude ausdrücklich danach fragt. Die wichtigsten Infos (Instanz-ID,
+Karten-ID, Bereichsnamen, Boss-Kills) zeichnet ForeverDungeonGuide selbst auf und
+packt sie in den Export.
 
 ## Entwicklung
 

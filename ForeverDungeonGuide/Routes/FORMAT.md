@@ -41,6 +41,7 @@ table.insert(ns.Routes, {
 | `questID` | bei `quest` | Quest-ID; Schritt wird nur gezeigt, wenn die Quest im Log ist |
 | `faction` | nein | `"Alliance"` oder `"Horde"` – reine Info |
 | `optional` | nein | `true` für optionale Bosse/Abstecher |
+| `seenSubzone` | nein | Vom Addon beim Klick auf „Stimmt“ gespeicherter Minimap-Bereich (deutscher Name) |
 | `uncertain` | nein | Text, wenn Quellen nur Classic abdecken oder sich widersprechen |
 
 Die Datei muss zusätzlich in `ForeverDungeonGuide.toc` eingetragen werden.
