@@ -13,6 +13,10 @@ Routes\RagefireChasm.lua
 Routes\WailingCaverns.lua
 Routes\Deadmines.lua
 Routes\ShadowfangKeep.lua
+Routes\BlackfathomDeeps.lua
+Routes\Stockade.lua
+Routes\Gnomeregan.lua
+Routes\RazorfenKraul.lua
 Routes\SM_Graveyard.lua
 Routes\SM_Library.lua
 Routes\SM_Armory.lua
