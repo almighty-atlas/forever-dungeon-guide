@@ -40,10 +40,11 @@ table.insert(ns.Routes, {
 | `text` | ja | Kurze, konkrete Anweisung (Landmarken, links/rechts, Treppen, Türen) |
 | `verified` | ja | `false`, bis im Spiel geprüft; im Bearbeiten-Modus auf `true` setzbar |
 | `hint` | nein | Zusatzinfo (Taktik, gefährliche Pulls) – reine Info |
-| `subzone` | nein | Erwarteter Bereichsname (Minimap-Text): Text aus den Quellen oder `{ deDE = "...", enUS = "..." }`. Hilft bei der Erkennung des Flügels |
+| `subzone` | nein | Bereich (Minimap-Text), in dem man sich **bei diesem Schritt befindet**: Text aus den Quellen oder `{ deDE = "...", enUS = "..." }`. Erkennt den Flügel und steuert das Mitlaufen (Raum betreten → erster spätere Schritt mit diesem Bereich). Weg-Schritte in Gängen, für die die Minimap nur den Dungeon-Namen zeigt, bekommen keinen Bereich |
+| `quests` | nein | Quest-Hinweise am Schritt, nur sichtbar mit der Quest im Log: `{ { id = 1048, faction = "Horde", name = "Into the Scarlet Monastery", note = "Loksey ist eines der Ziele." } }` |
 | `encounterID` | nein | Encounter-ID des Bosses (aus ENCOUNTER_END bzw. dem Journal im Export). Erkennt den Bosskill unabhängig von der Sprache |
 | `boss` | nein | Bossname bei `type = "boss"`, falls `text` länger ist |
-| `questID` | bei `quest` | Quest-ID; Schritt wird nur gezeigt, wenn die Quest im Log ist |
+| `questID` | bei `quest` | Quest-ID; Schritt wird nur gezeigt, wenn die Quest im Log ist. `type = "quest"` nur für eine Handlung (Buch aufheben, NPC ansprechen). „Boss X ist ein Ziel“ gehört als `quests` an den Boss-Schritt, sonst steht man im Run auf einem Schritt ohne Handlung |
 | `faction` | nein | `"Alliance"` oder `"Horde"` – reine Info |
 | `optional` | nein | `true` für optionale Bosse/Abstecher |
 | `uncertain` | nein | Text, wenn Quellen nur Classic abdecken oder sich widersprechen |

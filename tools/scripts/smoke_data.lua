@@ -12,15 +12,18 @@ local ns = mock.loadToc("ForeverDungeonGuide", "ForeverDungeonGuide.toc", "Forev
 local armory = ns.GetRoute("SM_ARMORY")
 
 ---------------------------------------------------------------------------
--- 1) SavedVariables wie von 0.2.x: Vollkopie der Waffenkammer mit _key = Position
+-- 1) SavedVariables wie von 0.2.x: Vollkopie der Waffenkammer. _key war die Position in
+--    der Datei von Version 1 = heutige Schritt-ID. Dazu ein Schritt, den es inzwischen
+--    nicht mehr gibt (id 8, alter Quest-Hinweis): der darf nicht als "neu" auftauchen.
 ---------------------------------------------------------------------------
 local copy = {}
-for i, st in ipairs(armory.steps) do
+for _, st in ipairs(armory.steps) do
     local c = {}
     for k, v in pairs(st) do if k ~= "id" then c[k] = v end end
-    c._key = i
+    c._key = st.id
     copy[#copy + 1] = c
 end
+table.insert(copy, 8, { type = "quest", questID = 1048, text = "alter Quest-Hinweis", verified = false, _key = 8 })
 copy[1].verified, copy[1].seenSubzone, copy[1].hint = true, "Waffenkammer", nil   -- geprueft, Tipp geloescht
 copy[2].text, copy[2].edited = "Eigener Text für Schritt 2", true
 table.insert(copy, 4, { type = "move", text = "Eigener neuer Schritt", verified = true, edited = true,
@@ -50,12 +53,14 @@ assert(steps[1].hint == nil and steps[1].verified == true, "Auflage auf Schritt 
 assert(steps[4].text == "Eigener neuer Schritt" and steps[4].seen.deDE == "Trainingsgelände")
 for _, st in ipairs(steps) do assert(st.id ~= 5, "geloeschter Schritt sichtbar") end
 assert(ns.GetIndex(armory) == 4 and steps[4].id == "n1700000000", "Fortschritt nach Migration")
-assert(ns.AreaName(steps[1]) == "Waffenkammer")
+-- Anzeige: gepflegter Name aus der Datei vor dem beim Pruefen gesehenen; ohne Datei-Namen der gesehene
+assert(ns.AreaName(steps[1]) == "Das Große Vestibül" and steps[1].seen.deDE == "Waffenkammer")
+assert(ns.AreaName(steps[4]) == "Trainingsgelände")
 
 ---------------------------------------------------------------------------
 -- 2) Neue Routen-Version: Verbesserungen aus der Datei kommen an, eigene bleiben
 ---------------------------------------------------------------------------
-local oldText = armory.steps[3].text
+local oldText, oldVersion = armory.steps[3].text, armory.version
 armory.steps[3].text = "Verbesserter Text aus der Datei"
 table.insert(armory.steps, 3, { id = 12, type = "move", text = "Neuer Datei-Schritt", verified = false })
 armory.version = 2
@@ -69,7 +74,7 @@ local _, kn = byId("n1700000000")
 assert(k12 < k3 and k3 < kn, "Reihenfolge nach Routen-Update")
 assert(ns.GetSteps(armory)[ns.GetIndex(armory)].id == "n1700000000", "Fortschritt bleibt am Schritt")
 table.remove(armory.steps, 3)
-armory.steps[3].text, armory.version = oldText, 1
+armory.steps[3].text, armory.version = oldText, oldVersion
 ns.InvalidateSteps(armory)
 
 ---------------------------------------------------------------------------
@@ -82,9 +87,13 @@ ns.UpdateStep(armory, k4, { type = "move", text = armory.steps[4].text, hint = "
 assert(DB.overlay.SM_ARMORY.steps[4].text == nil, "unveraenderter Text darf nicht gespeichert werden")
 assert(DB.overlay.SM_ARMORY.steps[4].cleared.hint, "geleerter Tipp muss gemerkt werden")
 assert(byId(4).hint == nil)
-local _, k8 = byId(8)
-ns.UpdateStep(armory, k8, { type = "move", text = "Quest als Weg", hint = "", verified = true })
-assert(byId(8).questID == nil and DB.overlay.SM_ARMORY.steps[8].cleared.questID, "questID bei Typwechsel")
+-- Quest-Schritt zum Weg-Schritt machen: questID muss weg (RFD, Schritt id 8 = Quest 3525)
+local rfd = ns.GetRoute("RFD")
+local rfdK
+for k, st in ipairs(ns.GetSteps(rfd)) do if st.id == 8 then rfdK = k end end
+assert(ns.GetSteps(rfd)[rfdK].questID == 3525, "Testannahme: RFD id 8 ist Quest 3525")
+ns.UpdateStep(rfd, rfdK, { type = "move", text = "Quest als Weg", hint = "", verified = true })
+assert(ns.GetSteps(rfd)[rfdK].questID == nil and DB.overlay.RFD.steps[8].cleared.questID, "questID bei Typwechsel")
 local n = #ns.GetSteps(armory)
 local _, kn2 = byId("n1700000000")
 ns.DeleteStep(armory, kn2)
@@ -97,7 +106,7 @@ ForeverDungeonGuideFrame:Show()
 ForeverDungeonGuideFrame.exportBtn:Click()
 local exp = ForeverDungeonGuideExport.edit:GetText()
 local data = assert(loadstring(exp))()
-assert(data.format == 3 and data.overlay.SM_ARMORY.steps[2].text and data.routes.SM_ARMORY == 1)
+assert(data.format == 3 and data.overlay.SM_ARMORY.steps[2].text and data.routes.SM_ARMORY == armory.version)
 local legacySteps = {}
 for i, st in ipairs(ns.GetRoute("SM_LIBRARY").steps) do
     local c = {}

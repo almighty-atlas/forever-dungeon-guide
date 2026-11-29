@@ -208,6 +208,8 @@ local function editsToOverlay(r, e, locale)
                 if st.seenSubzone then p.seen = { [locale] = st.seenSubzone } end
                 if next(p) then o.steps[key] = p end
                 prevId = key
+            elseif type(key) == "number" then
+                -- Schritt gibt es in der Routen-Datei nicht mehr: weglassen
             else
                 local id = type(key) == "string" and key or ("m" .. (#o.added + 1))
                 local copy = {}

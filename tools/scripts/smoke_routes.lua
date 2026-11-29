@@ -4,7 +4,19 @@ local dir = "ForeverDungeonGuide/Routes"
 local TYPES = { move = true, boss = true, quest = true }
 local FACTIONS = { Alliance = true, Horde = true }
 local KNOWN = { id = 1, type = 1, text = 1, verified = 1, hint = 1, subzone = 1, boss = 1,
-    questID = 1, faction = 1, optional = 1, uncertain = 1, encounterID = 1 }
+    questID = 1, faction = 1, optional = 1, uncertain = 1, encounterID = 1, quests = 1 }
+
+-- quests: Quest-Hinweise am Schritt { { id = 1048, faction = "Horde", name = "...", note = "..." }, ... }
+local function validQuests(v)
+    if v == nil then return true end
+    if type(v) ~= "table" or #v == 0 then return false end
+    for _, q in ipairs(v) do
+        if type(q) ~= "table" or type(q.id) ~= "number" or type(q.name) ~= "string" then return false end
+        if q.faction ~= nil and not FACTIONS[q.faction] then return false end
+        if q.note ~= nil and type(q.note) ~= "string" then return false end
+    end
+    return true
+end
 
 -- subzone: Text (Name aus den Quellen) oder { deDE = "...", enUS = "..." }
 local function validSubzone(v)
@@ -58,6 +70,7 @@ for _, file in ipairs(files) do
                 end
                 stepIds[s.id or -i] = true
                 if not validSubzone(s.subzone) then err(file, where .. ": subzone ungueltig") end
+                if not validQuests(s.quests) then err(file, where .. ": quests ungueltig") end
                 if s.encounterID ~= nil and type(s.encounterID) ~= "number" then err(file, where .. ": encounterID keine Zahl") end
                 if not TYPES[s.type] then err(file, where .. ": ungueltiger type " .. tostring(s.type)) end
                 if type(s.text) ~= "string" or s.text == "" then err(file, where .. ": text fehlt") end

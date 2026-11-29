@@ -11,8 +11,13 @@
 --   https://wowpedia.fandom.com/wiki/High_Inquisitor_Fairbanks (Classic)
 --   https://www.destructoid.com/whats-new-in-wow-forevers-scarlet-monastery-quests-and-order-guide/
 --
--- Raumnamen im Text sind frei übersetzt; "subzone" enthält die englischen Namen
--- aus den Quellen. Deutsche Subzonen-Namen aus dem Probe-Log nachtragen.
+--   Eigener Run 2026-11-29 (Export, deDE): nur das Große Vestibül (Flügel noch nicht gelaufen).
+--
+-- Version 2: "subzone" = Bereich, in dem man sich bei diesem Schritt befindet (fuer das
+-- Mitlaufen). Zwischen den benannten Raeumen zeigt die Minimap nur "Das Scharlachrote
+-- Kloster", daher haben Weg-Schritte dort keinen Bereich. Das Grosse Vestibuel liegt
+-- ausserhalb der Instanz. Quest-Hinweise stehen am Boss-Schritt (quests), nicht mehr als
+-- eigener Schritt.
 -- Stand: Entwurf. Alle Schritte unverifiziert. Ob man im Hof links oder rechts
 -- herum geht, legen die Quellen nicht fest - im Spiel entscheiden und eintragen.
 
@@ -20,7 +25,7 @@ local _, ns = ...
 ns.Routes = ns.Routes or {}
 table.insert(ns.Routes, {
     id    = "SM_CATHEDRAL",
-    version = 1,
+    version = 2,
     short = "Kloster: Kathedrale",
     name  = "Scharlachrotes Kloster: Kathedrale",
     level = "38-46",
@@ -37,6 +42,7 @@ table.insert(ns.Routes, {
             text = "Im Klostergebäude die Treppe hoch bis ans Ende der Eingangshalle. Dort die LINKE der zwei verschlossenen Türen.",
             hint = "Schlüssel aus der Bibliothek nötig (oder Schurke).",
             uncertain = "Ein Classic-Guide vertauscht links/rechts. Passt es nicht: andere verschlossene Tür.",
+            subzone = { deDE = "Das Große Vestibül", enUS = "The Grand Vestibule" },
             verified = false,
         },
         {
@@ -96,24 +102,10 @@ table.insert(ns.Routes, {
             text = "Hochinquisitorin Weißsträhne kommt aus der Tür hinter dem Altar und belebt Mograine wieder. Weißsträhne zuerst töten, dann Mograine.",
             boss = "Hochinquisitorin Weißsträhne",
             hint = "Sie kann die Gruppe einschlaefern, bevor sie Mograine wiederbelebt.",
-            verified = false,
-        },
-        {
-            id = 10,
-            type = "quest",
-            questID = 1048,
-            faction = "Horde",
-            text = "Into the Scarlet Monastery: Mograine und Weißsträhne sind Ziele.",
-            uncertain = "ID 1048 auf Wowhead Forever gelistet. Quellen uneinig, ob Weißsträhne oder Doan/Loksey zur Zielliste gehören.",
-            verified = false,
-        },
-        {
-            id = 11,
-            type = "quest",
-            questID = 1053,
-            faction = "Alliance",
-            text = "In the Name of the Light: Mograine und Weißsträhne sind Ziele.",
-            uncertain = "Quest-ID aus Classic, in Forever nicht geprüft.",
+            quests = {
+                { id = 1048, faction = "Horde", name = "Into the Scarlet Monastery", note = "Mograine und Weißsträhne sind Ziele." },
+                { id = 1053, faction = "Alliance", name = "In the Name of the Light", note = "Mograine und Weißsträhne sind Ziele (Angabe aus Classic)." },
+            },
             verified = false,
         },
     },

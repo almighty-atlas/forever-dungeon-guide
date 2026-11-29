@@ -11,16 +11,21 @@
 --   https://classicdb.ch/?quest=1050 (Classic, Quest-ID)
 --   https://www.destructoid.com/whats-new-in-wow-forevers-scarlet-monastery-quests-and-order-guide/
 --
--- Raumnamen im Text sind frei übersetzt; "subzone" enthält die englischen Namen
--- aus den Quellen. Deutsche Subzonen-Namen aus dem Probe-Log nachtragen.
--- Stand: Entwurf. Alle Schritte unverifiziert. Lage der Quest-Bücher ist in den
--- Quellen unterschiedlich beschrieben.
+--   Eigener Run 2026-11-29 (Export, deDE): Bereichsnamen, Bossnamen, Encounter-IDs.
+--
+-- Version 2: "subzone" = Bereich, in dem man sich bei diesem Schritt befindet (fuer das
+-- Mitlaufen). Zwischen den benannten Raeumen zeigt die Minimap nur "Das Scharlachrote
+-- Kloster", daher haben Weg-Schritte dort keinen Bereich. Das Grosse Vestibuel liegt
+-- ausserhalb der Instanz. Quest-Hinweise stehen am Boss-Schritt (quests), nicht mehr als
+-- eigener Schritt.
+-- Stand: Entwurf. Abfolge Kreuzgang des Jägers -> Galerie der Schätze -> Athenaeum in zwei
+-- eigenen Runs bestätigt. Lage der Quest-Bücher ist in den Quellen unterschiedlich beschrieben.
 
 local _, ns = ...
 ns.Routes = ns.Routes or {}
 table.insert(ns.Routes, {
     id    = "SM_LIBRARY",
-    version = 1,
+    version = 2,
     short = "Kloster: Bibliothek",
     name  = "Scharlachrotes Kloster: Bibliothek",
     level = "33-41",
@@ -37,13 +42,13 @@ table.insert(ns.Routes, {
             text = "Im Klostergebäude die Treppe hoch bis ans Ende der Eingangshalle. Das offene Portal RECHTS nehmen.",
             hint = "Kein Schlüssel nötig.",
             uncertain = "Forever-Guides: 'offenes Portal rechts'. Rechts liegen auch die verschlossenen Türen - das offene ist die Bibliothek.",
+            subzone = { deDE = "Das Große Vestibül", enUS = "The Grand Vestibule" },
             verified = false,
         },
         {
             id = 2,
             type = "move",
-            text = "Den Gängen folgen bis zum Kreuzgang der Jäger, wo Loksey mit seinen Hunden steht.",
-            subzone = "Huntsman's Cloister",
+            text = "Den Gängen folgen bis in den Kreuzgang des Jägers, wo Loksey mit seinen Hunden steht.",
             verified = false,
         },
         {
@@ -52,32 +57,20 @@ table.insert(ns.Routes, {
             text = "Hundemeister Loksey mit seinen Hunden.",
             boss = "Hundemeister Loksey",
             hint = "Ein Guide empfiehlt: zuerst die drei Hunde, dann Loksey.",
-            subzone = "Huntsman's Cloister",
-            verified = false,
-        },
-        {
-            id = 4,
-            type = "quest",
-            questID = 1048,
-            faction = "Horde",
-            text = "Into the Scarlet Monastery: Loksey ist eines der Ziele.",
-            verified = false,
-        },
-        {
-            id = 5,
-            type = "quest",
-            questID = 1053,
-            faction = "Alliance",
-            text = "In the Name of the Light: Loksey ist eines der Ziele.",
-            uncertain = "Quest-ID und Zielliste aus Classic, in Forever nicht geprüft.",
+            subzone = { deDE = "Der Kreuzgang des Jägers", enUS = "Huntsman's Cloister" },
+            encounterID = 446,
+            quests = {
+                { id = 1048, faction = "Horde", name = "Into the Scarlet Monastery", note = "Loksey ist eines der Ziele." },
+                { id = 1053, faction = "Alliance", name = "In the Name of the Light", note = "Loksey ist eines der Ziele (Angabe aus Classic)." },
+            },
             verified = false,
         },
         {
             id = 6,
             type = "move",
-            text = "Hinter Loksey weiter Richtung Doan: rechts in den Gang der Galerie mit den 4 Archivar-Büsten.",
-            subzone = "Gallery of Treasures",
-            uncertain = "Nur eine Quelle beschreibt diesen Gang.",
+            text = "Hinter Loksey weiter Richtung Doan durch die Galerie der Schätze.",
+            subzone = { deDE = "Die Galerie der Schätze", enUS = "Gallery of Treasures" },
+            uncertain = "Eine Quelle: rechts in den Gang mit den 4 Archivar-Büsten. Abbiegungen im Spiel prüfen.",
             verified = false,
         },
         {
@@ -92,8 +85,8 @@ table.insert(ns.Routes, {
         {
             id = 8,
             type = "move",
-            text = "Weiter in den letzten langen Raum, der zu Doan führt.",
-            subzone = "Athenaeum",
+            text = "Weiter ins Athenaeum: der letzte lange Raum, der zu Doan führt.",
+            subzone = { deDE = "Das Athenaeum", enUS = "Athenaeum" },
             verified = false,
         },
         {
@@ -103,12 +96,14 @@ table.insert(ns.Routes, {
             faction = "Horde",
             text = "Compendium of the Fallen: Das Buch steht im Regal am Anfang des letzten Raums vor Doan.",
             uncertain = "Quest-ID aus Classic, in Forever nicht geprüft.",
+            subzone = { deDE = "Das Athenaeum", enUS = "Athenaeum" },
             verified = false,
         },
         {
             id = 10,
             type = "move",
             text = "Vor Doans Tür stehen zwei Mönche: diese zuerst töten.",
+            subzone = { deDE = "Das Athenaeum", enUS = "Athenaeum" },
             verified = false,
         },
         {
@@ -117,7 +112,8 @@ table.insert(ns.Routes, {
             text = "Arkanist Doan: in der Raummitte halten.",
             boss = "Arkanist Doan",
             hint = "Wenn er 'Detonation' wirkt: weg von ihm, Richtung Wand. Allianz-Quest 'Past Due' (neu in Forever) braucht ein Buch von Doan.",
-            subzone = "Athenaeum",
+            subzone = { deDE = "Das Athenaeum", enUS = "Athenaeum" },
+            encounterID = 447,
             verified = false,
         },
         {
@@ -125,6 +121,7 @@ table.insert(ns.Routes, {
             type = "move",
             text = "Scharlachroter Schlüssel: in der Truhe hinter Doan (Doan's Strongbox). Jeder sollte ihn nehmen.",
             hint = "Öffnet Waffenkammer und Kathedrale.",
+            subzone = { deDE = "Das Athenaeum", enUS = "Athenaeum" },
             verified = false,
         },
         {

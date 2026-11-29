@@ -11,8 +11,14 @@
 --   https://vanilla-wow-archive.fandom.com/wiki/Scarlet_Monastery (Classic)
 --   https://www.destructoid.com/whats-new-in-wow-forevers-scarlet-monastery-quests-and-order-guide/
 --
--- Raumnamen im Text sind frei übersetzt; "subzone" enthält die englischen Namen
--- aus den Quellen. Deutsche Subzonen-Namen aus dem Probe-Log nachtragen.
+--   Eigener Run 2026-11-29 (Export, deDE): nur das Große Vestibül (Flügel noch nicht gelaufen).
+--
+-- Version 2: "subzone" = Bereich, in dem man sich bei diesem Schritt befindet (fuer das
+-- Mitlaufen). Zwischen den benannten Raeumen zeigt die Minimap nur "Das Scharlachrote
+-- Kloster", daher haben Weg-Schritte dort keinen Bereich. Das Grosse Vestibuel liegt
+-- ausserhalb der Instanz. Quest-Hinweise stehen am Boss-Schritt (quests), nicht mehr als
+-- eigener Schritt.
+-- Englische Bereichsnamen (Text) stammen aus den Quellen; die deutschen fehlen noch.
 -- Stand: Entwurf. Alle Schritte unverifiziert. Die Raum-Reihenfolge stammt aus
 -- Forever-Guides; genaue Abbiegungen (Treppen/Tueren) innerhalb des Fluegels
 -- fanden sich in keiner Quelle und muessen im Spiel ergaenzt werden.
@@ -21,7 +27,7 @@ local _, ns = ...
 ns.Routes = ns.Routes or {}
 table.insert(ns.Routes, {
     id    = "SM_ARMORY",
-    version = 1,
+    version = 2,
     short = "Kloster: Waffenkammer",
     name  = "Scharlachrotes Kloster: Waffenkammer",
     level = "34-42",
@@ -38,13 +44,13 @@ table.insert(ns.Routes, {
             text = "Im Klostergebäude die Treppe hoch bis ans Ende der Eingangshalle. Dort die RECHTE der zwei verschlossenen Türen.",
             hint = "Schlüssel aus der Bibliothek nötig (oder Schurke).",
             uncertain = "Quellen uneinig: neuere Forever-Guides sagen 'rechte Tür', ältere Classic-Guides 'zweite von rechts'. Passt es nicht: andere verschlossene Tür.",
+            subzone = { deDE = "Das Große Vestibül", enUS = "The Grand Vestibule" },
             verified = false,
         },
         {
             id = 2,
             type = "move",
-            text = "Nach dem Portal durch die Eingangshalle (Grand Vestibule) geradeaus weiter.",
-            subzone = "The Grand Vestibule",
+            text = "Nach dem Portal dem Gang geradeaus folgen.",
             uncertain = "Abbiegungen im Flügel in keiner Quelle beschrieben - im Spiel ergänzen.",
             verified = false,
         },
@@ -85,24 +91,10 @@ table.insert(ns.Routes, {
             boss = "Herod",
             hint = "Wirbelwind: Nahkämpfer kurz raus. Fernkämpfer bleiben oben auf der Treppe am Eingang, nicht runterspringen. Wird bei wenig Leben wütend.",
             subzone = "Hall of Champions",
-            verified = false,
-        },
-        {
-            id = 8,
-            type = "quest",
-            questID = 1048,
-            faction = "Horde",
-            text = "Into the Scarlet Monastery: Herod ist eines der Ziele.",
-            uncertain = "ID 1048 ist auf Wowhead Forever gelistet. Ein Guide meldet fehlende Belohnungen in Forever.",
-            verified = false,
-        },
-        {
-            id = 9,
-            type = "quest",
-            questID = 1053,
-            faction = "Alliance",
-            text = "In the Name of the Light: Herod ist eines der Ziele.",
-            uncertain = "Quest-ID aus Classic, in Forever nicht geprüft.",
+            quests = {
+                { id = 1048, faction = "Horde", name = "Into the Scarlet Monastery", note = "Herod ist eines der Ziele." },
+                { id = 1053, faction = "Alliance", name = "In the Name of the Light", note = "Herod ist eines der Ziele (Angabe aus Classic)." },
+            },
             verified = false,
         },
         {

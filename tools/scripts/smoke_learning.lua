@@ -44,7 +44,9 @@ assert(o[2] and o[2].n == 1)
 ForeverDungeonGuide_Prev()
 assert(CDB.progress.SM_ARMORY == 2)
 
--- 3) Bosskill, waehrend man noch weiter vorne steht -> Hinweis + Springen
+-- 3) Bosskill, waehrend man noch weiter vorne steht -> Hinweis + Springen (Handbetrieb,
+--    Mitlaufen aus; das Mitlaufen testet smoke_follow.lua)
+DB.settings.autoFollow = false
 mock.fire("ENCOUNTER_END", 4711, "Herod", 1, 5, 1)
 assert(main.boss:GetText():find("Herod"), "Boss-Hinweis fehlt")
 assert(main.jumpBtn:IsShown(), "Springen-Knopf fehlt")
@@ -52,6 +54,7 @@ main.jumpBtn:Click()
 local herodIdx = 7 -- Herod ist Schritt 7 in Routes/SM_Armory.lua
 assert(CDB.progress.SM_ARMORY > herodIdx, "nach Springen sollte der Schritt nach Herod aktiv sein: " .. CDB.progress.SM_ARMORY)
 assert(DB.data.obs.SM_ARMORY.steps[herodIdx].encounters["4711:Herod"] == 1, "Encounter nicht zugeordnet")
+DB.settings.autoFollow = true
 
 -- 4) zweiter Besuch nach langer Pause: angelernte Erkennung + Fortsetzen-Abfrage
 CDB.selected = "SM_GRAVEYARD"

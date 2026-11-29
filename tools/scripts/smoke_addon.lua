@@ -26,9 +26,14 @@ print("1:", status(), "|", body())
 main.next:Click(); print("2:", status(), "|", body())
 main.prev:Click(); assert(status():find("Schritt 1 von"))
 
--- Quest-Filter: 1053 (Allianz) nicht im Log -> ausgeblendet, 1048 sichtbar.
--- Horde-Charakter: die Allianz-Quest erscheint erst mit "andere Fraktion anzeigen".
+-- Quest-Filter in der Bibliothek: 1049 (Horde) und 1050 (Allianz) nicht im Log.
+-- "Alle Quest-Schritte" zeigt 1049, die Allianz-Quest erst zusaetzlich mit "andere Fraktion".
 local function visibleCount() return tonumber(status():match("von (%d+)")) end
+local function pick(id)
+    main.routeBtn:Click()
+    for _, f in ipairs(mock.frames) do if rawget(f, "route") and f.route.id == id then f:Click() end end
+end
+pick("SM_LIBRARY")
 local n1 = visibleCount()
 main.optBtn:Click(); local opt = ForeverDungeonGuideOptions
 opt.cbQuests:SetChecked(true); opt.cbQuests:GetScript("OnClick")(opt.cbQuests)
@@ -36,9 +41,10 @@ local n2 = visibleCount()
 opt.cbFaction:SetChecked(true); opt.cbFaction:GetScript("OnClick")(opt.cbFaction)
 local n3 = visibleCount()
 print("sichtbar ohne/mit allen Quests/mit anderer Fraktion:", n1, n2, n3)
-assert(n2 == n1 and n3 == n1 + 1)
+assert(n2 == n1 + 1 and n3 == n1 + 2)
 opt.cbFaction:SetChecked(false); opt.cbFaction:GetScript("OnClick")(opt.cbFaction)
 opt.cbQuests:SetChecked(false); opt.cbQuests:GetScript("OnClick")(opt.cbQuests)
+pick("SM_ARMORY")
 
 -- Stimmt -> geprueft + weiter
 main.ok:Click()
@@ -98,7 +104,7 @@ assert(exp:find("SM_ARMORY = {") and exp:find("Treppe hoch") and exp:find("Diagn
 local chunk, err = loadstring(exp)
 assert(chunk, "Export muss gueltiges Lua sein: " .. tostring(err))
 local data = chunk()
-assert(data.format == 3 and data.overlay.SM_ARMORY.steps[2].text:find("Treppe hoch") and data.routes.SM_ARMORY == 1)
+assert(data.format == 3 and data.overlay.SM_ARMORY.steps[2].text:find("Treppe hoch") and data.routes.SM_ARMORY == 2)
 print(exp:sub(1, 400))
 
 -- Pruefmodus aus -> Buttons weg

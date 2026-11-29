@@ -160,6 +160,7 @@ function C.Journal()
     local curTier = ns.Call("EJ_GetCurrentTier")
     local nTiers = ns.Call("EJ_GetNumTiers")
     if type(nTiers) ~= "number" then nTiers = 0 end
+    out.tiers = nTiers
     for t = 1, math.min(nTiers, 30) do
         ns.Call("EJ_SelectTier", t)
         for _, raid in ipairs({ false, true }) do
@@ -180,7 +181,8 @@ function C.Journal()
             end
         end
     end
-    if type(curTier) == "number" then ns.Call("EJ_SelectTier", curTier) end
+    -- Forever: Journal ist leer (0 Stufen) -> nichts zuruecksetzen (EJ_SelectTier(0) ist ein Fehler)
+    if type(curTier) == "number" and curTier >= 1 and nTiers >= 1 then ns.Call("EJ_SelectTier", curTier) end
     out.at = ns.NowText()
     c.journal = out
 end

@@ -506,6 +506,7 @@ local function refreshOptions()
     local theme = ns.Setting("theme") or "standard"
     local installed = ns.ThemeInstalled and ns.ThemeInstalled()
     options.cbMinimap:SetChecked(not ns.Setting("minimapHide"))
+    options.cbAuto:SetChecked(ns.Setting("autoFollow") ~= false)
     options.cbCompact:SetChecked(ns.Setting("compactCombat") and true or false)
     options.cbLock:SetChecked(ns.Setting("locked") and true or false)
     options.cbData:SetChecked(ns.Setting("collectData") ~= false)
@@ -534,7 +535,7 @@ end
 
 local function buildOptions()
     options = newFrame("ForeverDungeonGuideOptions", UIParent, 0.95)
-    options:SetSize(360, 500)
+    options:SetSize(360, 524)
     options:SetPoint("CENTER")
     options:SetFrameStrata("DIALOG")
     makeMovable(options)
@@ -544,39 +545,43 @@ local function buildOptions()
     title:SetPoint("TOPLEFT", 15, -12)
     title:SetText("Forever Dungeon Guide - Optionen")
 
+    options.cbAuto = checkbox(options, "Automatisch mitlaufen (bekannte Räume, Bosskills)", function(on)
+        ns.Setting("autoFollow", on); UI.Refresh()
+    end)
+    options.cbAuto:SetPoint("TOPLEFT", 12, -36)
     options.cbMinimap = checkbox(options, "Minimap-Symbol anzeigen", function(on)
         ns.Setting("minimapHide", not on)
         if ns.Minimap then ns.Minimap.Update() end
     end)
-    options.cbMinimap:SetPoint("TOPLEFT", 12, -36)
+    options.cbMinimap:SetPoint("TOPLEFT", 12, -60)
     options.cbQuests = checkbox(options, "Alle Quest-Schritte anzeigen (auch ohne Quest im Log)", function(on)
         ns.Setting("showAllQuests", on); UI.Refresh()
     end)
-    options.cbQuests:SetPoint("TOPLEFT", 12, -60)
+    options.cbQuests:SetPoint("TOPLEFT", 12, -84)
     options.cbFaction = checkbox(options, "Schritte der anderen Fraktion anzeigen", function(on)
         ns.Setting("showOtherFaction", on); UI.Refresh()
     end)
-    options.cbFaction:SetPoint("TOPLEFT", 12, -84)
+    options.cbFaction:SetPoint("TOPLEFT", 12, -108)
     options.cbOptional = checkbox(options, "Optionale Bosse und Abstecher ausblenden", function(on)
         ns.Setting("hideOptional", on); UI.Refresh()
     end)
-    options.cbOptional:SetPoint("TOPLEFT", 12, -108)
+    options.cbOptional:SetPoint("TOPLEFT", 12, -132)
     options.cbCheck = checkbox(options, "Prüfmodus (Knöpfe Stimmt / Ändern / Neu / Löschen)", function(on)
         ns.Setting("checkMode", on); UI.Refresh()
     end)
-    options.cbCheck:SetPoint("TOPLEFT", 12, -132)
+    options.cbCheck:SetPoint("TOPLEFT", 12, -156)
     options.cbCompact = checkbox(options, "Im Kampf nur die Anweisung zeigen", function(on)
         ns.Setting("compactCombat", on); UI.Refresh()
     end)
-    options.cbCompact:SetPoint("TOPLEFT", 12, -156)
+    options.cbCompact:SetPoint("TOPLEFT", 12, -180)
     options.cbLock = checkbox(options, "Fenster sperren (nicht verschiebbar)", function(on)
         ns.Setting("locked", on)
     end)
-    options.cbLock:SetPoint("TOPLEFT", 12, -180)
+    options.cbLock:SetPoint("TOPLEFT", 12, -204)
     options.cbData = checkbox(options, "Daten zur Verbesserung sammeln (nur lokal, für den Export)", function(on)
         ns.Setting("collectData", on)
     end)
-    options.cbData:SetPoint("TOPLEFT", 12, -204)
+    options.cbData:SetPoint("TOPLEFT", 12, -228)
 
     local function stepper(label, y, key, minV, maxV, stepV)
         local fs = text(options, "GameFontHighlightSmall", 140)
@@ -591,23 +596,23 @@ local function buildOptions()
         plus:SetPoint("TOPLEFT", 190, y)
         return fs
     end
-    options.scaleText = stepper("Größe", -234, "scale", 0.6, 1.6, 0.1)
-    options.alphaText = stepper("Deckkraft", -260, "alpha", 0.3, 1.0, 0.1)
+    options.scaleText = stepper("Größe", -258, "scale", 0.6, 1.6, 0.1)
+    options.alphaText = stepper("Deckkraft", -284, "alpha", 0.3, 1.0, 0.1)
 
     local l = text(options, "GameFontNormalSmall", 290)
-    l:SetPoint("TOPLEFT", 15, -296)
+    l:SetPoint("TOPLEFT", 15, -320)
     l:SetText("Design:")
     options.cbStandard = checkbox(options, "Standard (Blizzard)", function()
         ns.Setting("theme", "standard"); refreshOptions()
     end)
-    options.cbStandard:SetPoint("TOPLEFT", 12, -310)
+    options.cbStandard:SetPoint("TOPLEFT", 12, -334)
     options.cbEllesmere = checkbox(options, "EllesmereUI", function()
         ns.Setting("theme", "ellesmere"); refreshOptions()
     end)
-    options.cbEllesmere:SetPoint("TOPLEFT", 12, -334)
+    options.cbEllesmere:SetPoint("TOPLEFT", 12, -358)
 
     options.note = text(options, "GameFontHighlightSmall", 310, 1, 0.6, 0.2)
-    options.note:SetPoint("TOPLEFT", 15, -364)
+    options.note:SetPoint("TOPLEFT", 15, -388)
 
     options.reload = button(options, "Jetzt neu laden", 130, function()
         if ReloadUI then ReloadUI() end
@@ -700,6 +705,19 @@ local function buildMain()
 
     main.status = text(main, "GameFontHighlightSmall")
     main.ambig = text(main, "GameFontHighlightSmall", nil, 1, 0.6, 0.2)
+    -- Fluegel-Auswahl direkt im Fenster, solange unklar ist, welcher Fluegel es ist
+    main.wingBtns = {}
+    for k = 1, 4 do
+        main.wingBtns[k] = button(main, "", 80, function(self)
+            if self.routeId then
+                ns.Select(self.routeId, true)
+                ns.ambiguous = false
+                UI.Refresh()
+            end
+        end)
+        main.wingBtns[k]:Hide()
+    end
+    main.autoNote = text(main, "GameFontHighlightSmall", nil, 0.5, 0.9, 0.5)
     -- Weitermachen oder von vorn? (steht im Fenster statt als Popup beim Betreten)
     main.resumeText = text(main, "GameFontHighlightSmall", nil, 1, 0.82, 0)
     local halfW = (INNER - 6) / 2
@@ -715,6 +733,7 @@ local function buildMain()
     main.notes = text(main, "GameFontHighlightSmall", nil, 0.95, 0.85, 0.55)
     main.body = text(main, "GameFontHighlight")
     main.hint = text(main, "GameFontHighlightSmall", nil, 0.75, 0.85, 1)
+    main.questInfo = text(main, "GameFontHighlightSmall", nil, 1, 0.82, 0)
     main.unsure = text(main, "GameFontHighlightSmall", nil, 1, 0.6, 0.2)
     main.info = text(main, "GameFontDisableSmall")
     main.nextStep = text(main, "GameFontDisableSmall")
@@ -775,6 +794,31 @@ local function place(widget, y, x)
 end
 
 -- Text setzen und Hoehe liefern; leere Texte werden ausgeblendet.
+local function hideWings()
+    for _, b in ipairs(main.wingBtns) do b:Hide() end
+end
+
+-- "Kloster: Friedhof" -> "Friedhof"
+local function wingLabel(r)
+    return string.match(r.short or r.name or "", ":%s*(.+)$") or r.short or r.name or "?"
+end
+
+-- Quest-Hinweise am Schritt: nur fuer Quests im Log (oder alle, wenn so eingestellt)
+local function questInfo(st)
+    if type(st.quests) ~= "table" then return nil end
+    local lines = {}
+    local me = ns.PlayerFaction()
+    for _, q in ipairs(st.quests) do
+        local otherFaction = q.faction and me and q.faction ~= me and not ns.Setting("showOtherFaction")
+        local inLog = ns.IsOnQuest(q.id)
+        if not otherFaction and (inLog or ns.Setting("showAllQuests")) then
+            lines[#lines + 1] = "Quest: " .. (q.name or ("#" .. ns.Str(q.id)))
+                .. (q.note and (" – " .. q.note) or "") .. (inLog and "" or " (nicht im Log)")
+        end
+    end
+    return #lines > 0 and table.concat(lines, "\n") or nil
+end
+
 local function hideResume()
     main.resumeText:SetText("")
     main.resumeText:Hide()
@@ -814,6 +858,8 @@ function UI.Refresh()
 
     if not route then
         hideResume()
+        hideWings()
+        setLine(main.autoNote, nil, y)
         y = setLine(main.body, "Keine Routen geladen.", y)
         main:SetHeight(-y + PAD)
         return
@@ -828,6 +874,9 @@ function UI.Refresh()
 
     if not s or pos == 0 then
         hideResume()
+        hideWings()
+        y = setLine(main.autoNote, nil, y)
+        y = setLine(main.questInfo, nil, y)
         y = setLine(main.status, "Keine sichtbaren Schritte", y)
         y = setLine(main.ambig, nil, y)
         y = setLine(main.notes, nil, y)
@@ -844,7 +893,34 @@ function UI.Refresh()
             .. sep .. (s.verified and "|cff33ff33geprüft|r" or "|cffff9933ungeprüft|r")
             .. (s.optional and (sep .. "|cffaaaaaaoptional|r") or "")
         y = setLine(main.status, status, y)
-        y = setLine(main.ambig, ns.ambiguous and "Mehrere Flügel möglich: oben auf den Namen klicken, falls es der falsche ist." or nil, y)
+        -- unklarer Fluegel: Auswahl als Knoepfe (wird am ersten benannten Raum auch von selbst erkannt)
+        local wingList = ns.ambiguous and select(3, ns.Detect()) or nil
+        if type(wingList) == "table" and #wingList > 1 then
+            y = setLine(main.ambig, "Welcher Flügel? Wird auch im ersten benannten Raum von selbst erkannt.", y)
+            local n = math.min(#wingList, #main.wingBtns)
+            local bw = (INNER - 3 * (n - 1)) / n
+            for k, b in ipairs(main.wingBtns) do
+                local wr = wingList[k]
+                if k <= n and wr then
+                    b.routeId = wr.id
+                    b:SetText(((wr == route) and "|cffffd100" or "") .. wingLabel(wr))
+                    b:SetWidth(bw)
+                    place(b, y, PAD + (k - 1) * (bw + 3))
+                    b:Show()
+                else
+                    b:Hide()
+                end
+            end
+            y = y - 26
+        else
+            y = setLine(main.ambig, nil, y)
+            hideWings()
+        end
+
+        -- Mitlaufen: kurz anzeigen, warum der Schritt gewechselt hat
+        local an = ns.autoNote
+        if an and ns.Now() - (an.at or 0) > 20 then ns.autoNote, an = nil, nil end
+        y = setLine(main.autoNote, an and an.text or nil, y)
 
         -- Weitermachen-Abfrage; erledigt sich, sobald man selbst weiter- oder zurueckschaltet
         local rs = UI.resume
@@ -896,6 +972,7 @@ function UI.Refresh()
         y = setLine(main.body, (s.text ~= "" and s.text) or "(kein Text)", y)
         -- beim Boss bleibt der Tipp auch im Kampf stehen: dann ist er die Taktik
         y = setLine(main.hint, ((not compact or s.type == "boss") and s.hint) and ("Tipp: " .. s.hint) or nil, y)
+        y = setLine(main.questInfo, (not compact) and questInfo(s) or nil, y)
         y = setLine(main.unsure, (not compact and s.uncertain and not s.verified) and ("Unsicher: " .. s.uncertain) or nil, y)
 
         local info = {}

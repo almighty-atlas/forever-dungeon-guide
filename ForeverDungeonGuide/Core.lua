@@ -3,7 +3,7 @@
 
 local ADDON_NAME, ns = ...
 ns.Routes = ns.Routes or {}
-ns.VERSION = "0.3.0"
+ns.VERSION = "0.4.0"
 
 local DB, CDB -- account-weit / pro Charakter (SavedVariables)
 local SCHEMA -- aktuelle Schema-Nummer der SavedVariables (unten bei den Migrationen gesetzt)
@@ -306,12 +306,37 @@ function ns.AreaNames(step)
     return out
 end
 
+-- Bereichsnamen nur aus der Routen-Datei (fuer das Mitlaufen). "seen" bleibt dafuer aussen vor:
+-- dort steht der Bereich, in dem "Stimmt" gedrueckt wurde, und das ist oft schon der naechste.
+function ns.FileAreaNames(step)
+    local out = {}
+    if type(step.subzone) == "table" then
+        for _, v in pairs(step.subzone) do if type(v) == "string" then out[#out + 1] = v end end
+    elseif type(step.subzone) == "string" then
+        out[1] = step.subzone
+    end
+    return out
+end
+
+-- Allgemeiner Bereich: Minimap zeigt nur den Dungeon-Namen (z. B. "Das Scharlachrote Kloster"
+-- zwischen den benannten Raeumen, in allen Fluegeln gleich). Taugt weder zum Erkennen noch
+-- zum Mitlaufen.
+function ns.IsGenericArea(sub, ctx)
+    if sub == nil or sub == "" or ns.IsSecret(sub) then return true end
+    ctx = ctx or ns.Context()
+    if ns.Eq(sub, ctx.zone) or ns.Eq(sub, ctx.name) then return true end
+    return false
+end
+
 -- Bereichsname fuer die Anzeige, moeglichst in der Sprache des Clients
+-- Reihenfolge: gepflegter Name aus der Datei in der eigenen Sprache, dann der beim Pruefen
+-- gesehene, dann irgendein Datei-Name (meist englisch aus den Quellen).
 function ns.AreaName(step)
     local loc = ns.Locale()
+    if type(step.subzone) == "table" and step.subzone[loc] then return step.subzone[loc] end
     if type(step.seen) == "table" and step.seen[loc] then return step.seen[loc] end
     if type(step.subzone) == "table" then
-        local v = step.subzone[loc] or step.subzone.enUS or select(2, next(step.subzone))
+        local v = step.subzone.enUS or select(2, next(step.subzone))
         if v then return v end
     elseif type(step.subzone) == "string" then
         return step.subzone
@@ -349,6 +374,8 @@ function ns.EditsToOverlay(route, e, locale)
                 o.steps[key] = p
             end
             prevId = key
+        elseif type(key) == "number" then
+            -- Schritt gibt es in der Routen-Datei nicht mehr (per Update entfernt): weglassen
         else
             local id = type(key) == "string" and key or ("m" .. (#o.added + 1))
             local copy = {}
@@ -518,6 +545,45 @@ function ns.Restart(route)
     if ns.Data then ns.Safe("Run", ns.Data.RunStart, route, "neu") end
 end
 
+-- Steht man auf dem letzten sichtbaren Schritt, ist die Route durch.
+function ns.IsDone(route)
+    local list = ns.VisibleList(route)
+    return #list > 1 and ns.GetIndex(route) == list[#list]
+end
+
+-- Fortschritt auf den ersten sichtbaren Schritt (neuer Durchgang), ohne Run-Logik
+function ns.FreshStart(route)
+    local list = ns.VisibleList(route)
+    if list[1] then ns.SetIndex(route, list[1]) end
+    ns.bossHint = nil
+end
+
+-- Mitlaufen: Bereich betreten -> zum ersten spaeteren Schritt in diesem Bereich.
+-- Nur vorwaerts: auf dem Rueckweg nach dem Endboss passiert nichts. Einen neuen Durchgang
+-- beginnt erst das naechste Betreten (onEnterArea).
+function ns.AutoArea(route, sub)
+    if not route or ns.Setting("autoFollow") == false or ns.IsGenericArea(sub) then return false end
+    local steps = ns.GetSteps(route)
+    local cur = ns.GetIndex(route)
+    local function inArea(st)
+        for _, name in ipairs(ns.FileAreaNames(st)) do if name == sub then return true end end
+        return false
+    end
+    if steps[cur] and inArea(steps[cur]) then return false end
+    for k = cur + 1, #steps do
+        if ns.IsVisible(steps[k]) and inArea(steps[k]) then
+            if k ~= cur then
+                ns.GoTo(route, k, "auto")
+                ns.autoNote = { text = "Automatisch weiter: " .. sub, at = ns.Now() }
+                ns.Diag("mitgelaufen " .. route.id .. " -> #" .. ns.Str(steps[k].id) .. " (Bereich " .. sub .. ")")
+                return true
+            end
+            return false
+        end
+    end
+    return false
+end
+
 -- Falls der aktuelle Schritt ausgeblendet ist: zum naechsten sichtbaren springen.
 function ns.FixIndex(route)
     local steps = ns.GetSteps(route)
@@ -560,7 +626,7 @@ function ns.MarkVerified(route, i)
     if not p then return end
     p.verified = true
     local sub = minimapZone()
-    if sub ~= "" then
+    if not ns.IsGenericArea(sub) then
         p.seen = p.seen or {}
         p.seen[ns.Locale()] = sub
     end
@@ -618,7 +684,7 @@ function ns.InsertStep(route, after, fields)
     end
     if st.type ~= "quest" then st.questID = nil end
     local sub = minimapZone()
-    if sub ~= "" then st.seen = { [ns.Locale()] = sub } end
+    if not ns.IsGenericArea(sub) then st.seen = { [ns.Locale()] = sub } end
     local anchor = steps[after] and steps[after].id or 0
     o.added[#o.added + 1] = { id = id, after = anchor, step = st }
     invalidate(route)
@@ -694,7 +760,8 @@ function ns.Detect(ctx)
         if isCandidate then
             local mapN = learnedCount(L, "mapIDs", ctx.mapID)
             if ctx.mapID and contains(m.mapIDs, ctx.mapID) then mapN = mapN + 5 end
-            cands[#cands + 1] = { r = r, map = mapN, sub = learnedCount(L, "subzones", ctx.sub) }
+            local subN = ns.IsGenericArea(ctx.sub, ctx) and 0 or learnedCount(L, "subzones", ctx.sub)
+            cands[#cands + 1] = { r = r, map = mapN, sub = subN }
         end
     end
     if #cands == 0 then return nil end
@@ -710,7 +777,7 @@ function ns.Detect(ctx)
         if c.map > 0 then score = score + (c.map == maxMap and 10 or 2) end
         if c.sub > 0 then
             score = score + (c.sub == maxSub and 4 or 1)
-        elseif ctx.sub ~= "" and routeHasSubzone(c.r, ctx.sub) then
+        elseif not ns.IsGenericArea(ctx.sub, ctx) and routeHasSubzone(c.r, ctx.sub) then
             score = score + 4
         end
         if CDB and CDB.selected == c.r.id then score = score + 1 end
@@ -721,7 +788,9 @@ function ns.Detect(ctx)
         end
     end
     local ambiguous = #cands > 1 and (tie or bestScore < 4)
-    return best, ambiguous
+    local list = {}
+    for _, c in ipairs(cands) do list[#list + 1] = c.r end
+    return best, ambiguous, list
 end
 
 -- manual = true: vom Spieler aus der Liste gewaehlt. Gelernt wird erst, wenn man in
@@ -900,6 +969,9 @@ local function onEnterArea()
         local fresh = (ns.Now() - last) > RESUME_GAP
         CDB.lastVisit[route.id] = ns.Now()
         -- RunStart setzt einen unterbrochenen Run desselben Dungeons fort
+        if ns.IsDone(route) then
+            ns.FreshStart(route)   -- Route war durch: neuer Durchgang, keine Frage noetig
+        end
         if ns.Data then ns.Safe("Run", ns.Data.RunStart, route, "betreten") end
         if fresh and ns.GetIndex(route) > 1 and ns.UI then ns.UI.AskResume(route) end
         -- selbst geschlossen? Dann in dieser Instanz nicht wieder aufdraengen
@@ -934,6 +1006,7 @@ function handlers.ADDON_LOADED(name)
     -- neue Einstellungen auch in bestehenden SavedVariables ergaenzen
     defaults(DB.settings, {
         showAllQuests = false, checkMode = true, showOtherFaction = false, hideOptional = false,
+        autoFollow = true,
         theme = "standard", minimapHide = false, minimapAngle = 225,
         collectData = true, compactCombat = true, locked = false, scale = 1.0, alpha = 1.0,
     })
@@ -989,14 +1062,22 @@ local function onSubzone()
         if ns.Call("IsInInstance") and r then
             ns.Diag("subzone " .. ns.Str(sub) .. " (bei " .. r.id .. " #" .. ns.GetIndex(r) .. ")")
             -- unklarer Fluegel? mit dem neuen Bereich nochmal bewerten
-            if ns.ambiguous and not ns.manualPick then
+            if ns.ambiguous and not ns.manualPick and not ns.IsGenericArea(sub) then
                 local route, ambiguous = ns.Detect()
                 if route then
-                    if route ~= r then ns.Diag("Erkennung wechselt zu " .. route.id .. " (Bereich " .. ns.Str(sub) .. ")") end
-                    ns.Select(route.id)
+                    if route ~= r then
+                        ns.Diag("Erkennung wechselt zu " .. route.id .. " (Bereich " .. ns.Str(sub) .. ")")
+                        ns.Select(route.id)
+                        local fresh = ns.Now() - (CDB.lastVisit[route.id] or 0) > RESUME_GAP
+                        if fresh or ns.IsDone(route) then ns.FreshStart(route) end
+                        CDB.lastVisit[route.id] = ns.Now()
+                        if ns.Data then ns.Safe("Run", ns.Data.RunStart, route, "erkannt") end
+                        r = route
+                    end
                     ns.ambiguous = ambiguous
                 end
             end
+            ns.Safe("Mitlaufen", ns.AutoArea, r, sub)
         end
     end
     if ns.UI then ns.UI.Refresh() end

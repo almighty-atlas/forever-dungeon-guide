@@ -50,8 +50,8 @@ function D.Learn(route, weight)
     inc(sub(L, "instanceIDs"), ctx.instanceID, weight)
     inc(sub(L, "zones"), ctx.zone, weight)
     inc(sub(L, "mapIDs"), ctx.mapID, weight)
-    inc(sub(L, "subzones"), ctx.sub, weight)
-    return { instanceID = ctx.instanceID, zone = ctx.zone, mapID = ctx.mapID, sub = ctx.sub }
+    -- der allgemeine Bereich (= Dungeon-Name) ist in allen Fluegeln gleich -> nicht lernen
+    if not ns.IsGenericArea(ctx.sub, ctx) then inc(sub(L, "subzones"), ctx.sub, weight) end
 end
 
 -- Alles Gelernte zu einer Route vergessen (Knopf in der Uebersicht)
@@ -79,7 +79,9 @@ function D.OnStepLeave(route, old, new, reason)
     local now = ns.Now()
     local entered = ns.stepEnteredAt
     ns.stepEnteredAt = now
-    if reason ~= "weiter" or not collecting() then return end
+    -- gezaehlt wird Weiterschalten von Hand und beim Mitlaufen (Bereich/Bosskill)
+    local manual = reason == "weiter"
+    if not (manual or reason == "auto" or reason == "boss") or not collecting() then return end
     local ctx = ns.Context()
     if not ctx.inInstance then return end
     local step = ns.GetSteps(route)[old]
@@ -90,8 +92,13 @@ function D.OnStepLeave(route, old, new, reason)
     if entered and now - entered > 0 and now - entered < 3600 then
         o.secs = (o.secs or 0) + (now - entered)
     end
-    inc(sub(o, "subzones"), ctx.sub)
-    inc(sub(o, "mapIDs"), ctx.mapID)
+    -- Bereich nur bei Handbetrieb: beim Mitlaufen ist es schon der Bereich des naechsten Schritts
+    if manual then
+        inc(sub(o, "subzones"), ctx.sub)
+        inc(sub(o, "mapIDs"), ctx.mapID)
+    else
+        o.auto = (o.auto or 0) + 1
+    end
 
     -- Boss-Schritt kurz nach einem Bosskill verlassen: Encounter gehoert zu diesem Schritt
     local enc = ns.lastEncounter
@@ -105,6 +112,7 @@ function D.OnStepLeave(route, old, new, reason)
     if run and run.route == route.id then
         if new > (run.maxStep or 0) then run.maxStep = new end
         run.moved = true
+        run.movedSinceResume = true
         run.last = now
     end
 end
@@ -172,10 +180,24 @@ function D.OnEncounter(id, name, success)
         label = st.boss or st.text
     end
     ns.bossHint = { name = label or "Boss", idx = idx, at = now }
-    -- steht man gerade auf diesem Boss-Schritt, direkt zuordnen
-    if idx and idx == ns.GetIndex(route) and collecting() and key then
+    local cur = ns.GetIndex(route)
+    -- Boss-Schritt erkannt (auch wenn man noch davor steht): Encounter zuordnen
+    if idx and idx >= cur and collecting() and key then
         local step = ns.GetSteps(route)[idx]
         inc(sub(stepObs(route, step, idx), "encounters"), key)
+        ns.lastEncounter = nil
+    end
+    -- Mitlaufen: hinter den besiegten Boss springen (nie zurueck)
+    if idx and idx >= cur and ns.Setting("autoFollow") ~= false then
+        local steps = ns.GetSteps(route)
+        for k = idx + 1, #steps do
+            if ns.IsVisible(steps[k]) then
+                ns.GoTo(route, k, "boss")
+                ns.autoNote = { text = "Boss besiegt: " .. (label or "Boss") .. " – automatisch weiter", at = now }
+                ns.bossHint = nil
+                break
+            end
+        end
     end
 end
 
@@ -196,11 +218,15 @@ function D.RunStart(route, reason)
     local run = ns.currentRun
     if run and not run.finish then
         if run.route == route.id and reason ~= "neu" and idleSince(run, now) < RUN_GAP then
-            run.left, run.last = nil, now   -- weiter im selben Run
+            -- weiter im selben Run; ob es wirklich derselbe Fluegel ist, zeigt erst der erste Raum
+            if run.left then run.pausedAt, run.resumedAt, run.movedSinceResume = run.left, now, false end
+            run.left, run.last = nil, now
             return
         end
-        -- Fluegel kurz nach dem Betreten von Hand korrigiert: denselben Run umschreiben
-        if reason == "gewaehlt" and run.reason == "betreten" and now - run.start < 600 then
+        -- Fluegel kurz nach dem Betreten korrigiert (von Hand oder per Bereich), noch ohne
+        -- Fortschritt: denselben Run umschreiben
+        if (reason == "gewaehlt" or reason == "erkannt") and run.reason == "betreten"
+            and not run.moved and now - run.start < 600 then
             run.route, run.maxStep, run.last, run.left = route.id, ns.GetIndex(route), now, nil
             return
         end
@@ -209,7 +235,15 @@ function D.RunStart(route, reason)
             run.start, run.reason, run.maxStep, run.last = now, "neu", ns.GetIndex(route), now
             return
         end
-        run.finish = run.left or now
+        -- Abschluss: Zeitpunkt des Verlassens. Wurde der Run nur scheinbar fortgesetzt (anderer
+        -- Fluegel derselben Instanz, seitdem kein Fortschritt), zaehlt das letzte Verlassen.
+        if run.left then
+            run.finish = run.left
+        elseif run.pausedAt and not run.movedSinceResume and now - (run.resumedAt or now) < 600 then
+            run.finish = run.pausedAt
+        else
+            run.finish = now
+        end
     end
     run = { route = route.id, start = now, last = now, reason = reason, maxStep = ns.GetIndex(route),
         locale = ns.Str(ns.Call("GetLocale")) }

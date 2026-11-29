@@ -2,7 +2,9 @@
 
 Schritt-für-Schritt-Wegbeschreibungen für Dungeons in **World of Warcraft: Forever**.
 Gedacht für Tanks, die den Weg noch nicht kennen: Das Addon zeigt den aktuellen
-Schritt, du klickst selbst auf „Weiter“. Kein Auto-Tracking.
+Schritt und läuft mit. Betrittst du einen bekannten Raum oder fällt ein Boss, springt es
+von selbst zum passenden Schritt. Du kannst jederzeit von Hand weiter- oder zurückschalten,
+das Mitlaufen lässt sich in den Optionen abschalten.
 
 ## Inhalt des Repos
 
@@ -80,6 +82,16 @@ Das Fenster geht im Dungeon von selbst auf. Sonst öffnest du es über das
   die Optionen. Mit gedrückter linker Maustaste verschiebst du das Symbol am Rand.
 - Oben steht der Dungeon. Ein Klick darauf öffnet die Liste zum Wechseln, z. B. für
   einen anderen Flügel des Klosters.
+- **Welcher Flügel?** Teilen sich mehrere Flügel eine Instanz (Kloster, Düsterbruch), kann
+  das Addon beim Betreten noch nicht wissen, welcher es ist. Dann stehen die Flügel als Knöpfe
+  im Fenster. Du musst aber nichts drücken: Im ersten benannten Raum (z. B. „Die Kammer der
+  Buße“) erkennt das Addon den Flügel von selbst.
+- **Mitlaufen:** Betrittst du einen Raum, der zu einem späteren Schritt gehört, springt das
+  Addon dorthin; nach einem Bosskill geht es hinter den Boss-Schritt. Darüber steht kurz
+  „Automatisch weiter: …“. Es springt nur vorwärts, auf dem Rückweg nach dem Endboss passiert
+  nichts. Abschaltbar in den Optionen („Automatisch mitlaufen“).
+- **Quest-Hinweise:** Hast du eine passende Quest im Log, steht sie am Boss-Schritt
+  (z. B. „Quest: Into the Scarlet Monastery – Loksey ist eines der Ziele.“).
 - **< Zurück / Weiter >** blättert durch die Schritte.
 - **Vorab:** Beim ersten Schritt steht, was du vor dem Start wissen musst (Schlüssel,
   Vorquests, Bedingungen). Dasselbe zeigt der Tooltip über dem Dungeon-Namen und die Übersicht.
@@ -93,9 +105,8 @@ Das Fenster geht im Dungeon von selbst auf. Sonst öffnest du es über das
 - **Weitermachen oder von vorn:** Betrittst du einen Dungeon nach mehr als 20 Minuten
   wieder, steht oben im Fenster „Letztes Mal warst du bei Schritt …“ mit den Knöpfen
   „Weitermachen“ und „Von vorn“. Schaltest du einfach weiter, verschwindet die Frage.
-- **Boss-Hinweis:** Nach einem Bosskill erscheint „Boss besiegt: …“. Stehst du auf dem
-  Boss-Schritt, leuchtet „Weiter“ auf. Stehst du woanders, gibt es „Springen“. Weitergeschaltet
-  wird nie automatisch.
+- **Boss-Hinweis (ohne Mitlaufen):** Nach einem Bosskill erscheint „Boss besiegt: …“. Stehst
+  du auf dem Boss-Schritt, leuchtet „Weiter“ auf. Stehst du woanders, gibt es „Springen“.
 - **Im Kampf** zeigt das Fenster nur die Anweisung und die Vorschau (abschaltbar). Beim
   Boss-Schritt bleibt der Tipp stehen, denn dann ist er die Taktik.
 - **Fenster zu:** Schließt du das Fenster im Dungeon, bleibt es dort zu und geht erst im
@@ -114,7 +125,7 @@ Nächster Schritt, Vorheriger Schritt, Fenster ein/aus, Schrittübersicht und
 
 ### Optionen
 
-Minimap-Symbol ein/aus, alle Quest-Schritte anzeigen, Schritte der anderen Fraktion
+Automatisch mitlaufen, Minimap-Symbol ein/aus, alle Quest-Schritte anzeigen, Schritte der anderen Fraktion
 anzeigen, optionale Bosse ausblenden, Prüfmodus, kompakt im Kampf,
 Fenster sperren, Größe und Deckkraft, Datensammlung ein/aus und Design.
 

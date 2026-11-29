@@ -145,7 +145,10 @@ function M.install(state)
         end
     end
     _G.C_Map = {
-        GetBestMapForUnit = function() return state.mapID or 435 end,
+        GetBestMapForUnit = function()
+            if state.noMap then return nil end   -- Forever: im Kloster gibt es keine Karten-ID
+            return state.mapID or 435
+        end,
         GetMapInfo = function(id) return { name = "Waffenkammer", mapType = 4, parentMapID = 0, mapID = id } end,
         GetPlayerMapPosition = function() return nil end,
         GetMapGroupID = function() return nil end,
