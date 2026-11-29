@@ -1,0 +1,22 @@
+name: Prüfen und Paket bauen
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Lua 5.1 installieren
+        run: sudo apt-get update && sudo apt-get install -y lua5.1
+      - name: Syntax und Smoke-Tests
+        run: tools/scripts/check.sh
+      - name: Addon-ZIP bauen
+        run: tools/scripts/package.sh
+      - name: ZIP bereitstellen
+        uses: actions/upload-artifact@v4
+        with:
+          name: ForeverDungeonGuide
+          path: dist/*.zip

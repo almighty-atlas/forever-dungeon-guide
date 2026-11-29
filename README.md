@@ -11,7 +11,8 @@ Schritt, du klickst selbst auf „Weiter“. Kein Auto-Tracking.
 | `ForeverDungeonGuide/` | Das eigentliche Addon |
 | `ForeverDungeonGuide/Routes/` | Eine Lua-Datei pro Dungeon mit den Schritten: alle 35 Dungeons von WoW Forever (Classic + 9 neue), Stand 28.11.2026, alle noch ungeprüft |
 | `tools/FDG_Probe/` | Optionales Test-Addon für API-Fragen |
-| `tools/scripts/` | Mock der WoW-API + Smoke-Tests (laufen ohne Spiel, nur Lua 5.1) |
+| `tools/scripts/` | Mock der WoW-API, Smoke-Tests, Export-Auswertung, ZIP-Paket |
+| `exports/` | Exporte aus dem Spiel (von dir und Freunden) zum Zusammenführen |
 
 ## Installation (CachyOS, WoW über Wine)
 
@@ -80,8 +81,26 @@ Das Fenster geht im Dungeon von selbst auf. Sonst öffnest du es über das
   einen anderen Flügel des Klosters.
 - **< Zurück / Weiter >** blättert durch die Schritte.
 - Unten links steht, wie viele Schritte der Route schon geprüft sind.
-- **Optionen**: Minimap-Symbol ein/aus, „Alle Quest-Schritte anzeigen“ (auch zu
-  Quests, die du nicht im Log hast), Prüfmodus ein/aus und Design wählen.
+- **Übersicht** öffnet links neben dem Fenster alle Schritte der Route als Liste. Ein
+  Klick auf eine Zeile springt zu diesem Schritt. Dort gibt es auch „Von vorn“ und
+  „Schritt in Gruppe posten“.
+- **Weitermachen oder von vorn:** Betrittst du einen Dungeon nach mehr als 20 Minuten
+  wieder, fragt das Addon, ob du beim letzten Schritt weitermachen oder neu anfangen willst.
+- **Boss-Hinweis:** Nach einem Bosskill erscheint „Boss besiegt: …“. Stehst du auf dem
+  Boss-Schritt, leuchtet „Weiter“ auf. Stehst du woanders, gibt es „Springen“. Weitergeschaltet
+  wird nie automatisch.
+- **Im Kampf** zeigt das Fenster nur die Anweisung (abschaltbar).
+
+### Tastenbelegung
+
+Unter *Menü > Optionen > Tastaturbelegung > AddOns > Forever Dungeon Guide*:
+Nächster Schritt, Vorheriger Schritt, Fenster ein/aus, Schrittübersicht und
+„Schritt in den Gruppenchat“. Tipp für Tanks: Umschalt+Mausrad für Weiter/Zurück.
+
+### Optionen
+
+Minimap-Symbol ein/aus, alle Quest-Schritte anzeigen, Prüfmodus, kompakt im Kampf,
+Fenster sperren, Größe und Deckkraft, Datensammlung ein/aus und Design.
 
 ### Design: Standard oder EllesmereUI
 
@@ -106,13 +125,55 @@ Solange in den Optionen der **Prüfmodus** an ist, gibt es eine zweite Knopfreih
 | **Ändern** | Text, Tipp, Typ (Weg/Boss/Quest) und Quest-ID bearbeiten |
 | **+ Neu** | Neuen Schritt hinter dem aktuellen einfügen |
 | **Löschen** | Schritt entfernen (mit Rückfrage) |
-| **Export** | Alle deine Änderungen als Text, dazu ein Diagnose-Protokoll. Mit Strg+A und Strg+C kopieren und an Claude schicken. |
+| **Export** | Alle deine Änderungen plus die gesammelten Daten als Text. Mit Strg+A und Strg+C kopieren und als Datei unter `exports/` ablegen (siehe unten). |
 
 Gelbe „Unsicher“-Zeilen zeigen, wo sich die Quellen widersprechen oder nur Classic
 abdecken. Genau dort lohnt sich ein genauer Blick.
 
 Änderungen gelten für alle deine Charaktere. Der Fortschritt (aktueller Schritt) wird
 pro Charakter gespeichert.
+
+## Anlernen und Daten sammeln
+
+Das Addon lernt mit, damit die Routen mit jedem Run besser werden. Alles bleibt in
+deinen SavedVariables und verlässt das Spiel nur über den Export-Text, den du selbst
+kopierst. Charakter- und Accountnamen werden nicht gespeichert.
+
+- **Dungeon-Erkennung:** Wählst du im Dungeon von Hand die richtige Route (Klick auf den
+  Namen), merkt sich das Addon Instanz-ID, Zonenname, Karten-ID und Bereich. Beim nächsten
+  Mal wird der Dungeon bzw. Klosterflügel automatisch erkannt, auch die neuen
+  Forever-Dungeons mit deutschem Namen. Bei unklarem Flügel bewertet das Addon beim
+  Weiterlaufen neu, sobald ein bekannter Bereich auftaucht.
+- **Pro Schritt:** in welchem Bereich du „Weiter“ drückst, wie lange der Schritt dauert
+  und welcher Boss-Encounter zu einem Boss-Schritt gehört.
+- **Runs:** wann ein Dungeon begonnen und beendet wurde und wie weit du gekommen bist.
+
+Die Datensammlung (Schritte und Runs) lässt sich in den Optionen abschalten. Das Anlernen
+der Erkennung bleibt aktiv, weil es für die Funktion gebraucht wird.
+
+### Mit Freunden zusammen verbessern
+
+1. Freunde installieren das Addon aus dem ZIP (siehe unten) und spielen normal, gern
+   mit Prüfmodus.
+2. Danach im Fenster **Export**, Strg+A, Strg+C und dir den Text schicken.
+3. Jeden Export als eigene Datei in `exports/` ablegen, z. B. `exports/2026-12-03_tom.txt`.
+4. Auswerten:
+   ```bash
+   lua5.1 tools/scripts/merge_exports.lua exports/*.txt > exports/bericht.md
+   ```
+   Der Bericht zeigt pro Dungeon die Erkennungsdaten, Beobachtungen pro Schritt und alle
+   Änderungen (geprüft, geändert, neu, gelöscht). Das Skript liest die Exporte nur als Daten
+   und führt nichts davon aus.
+
+### Addon an Freunde weitergeben (ohne git)
+
+```bash
+tools/scripts/package.sh        # erzeugt dist/ForeverDungeonGuide-<Version>.zip
+```
+
+Das ZIP entpacken nach `World of Warcraft/_forever_/Interface/AddOns/`, sodass dort ein
+Ordner `ForeverDungeonGuide` liegt. Bei jedem Push baut GitHub das ZIP auch automatisch
+(Reiter *Actions* > letzter Lauf > *Artifacts*).
 
 ## FDG_Probe (optional)
 
@@ -132,3 +193,5 @@ tools/scripts/check.sh
 
 Der Mock beweist nur, dass der Code ohne Lua-Fehler durchläuft – ob die APIs im
 Forever-Client wirklich so funktionieren, zeigt nur der Test im Spiel.
+
+Die gleichen Prüfungen laufen bei jedem Push auf GitHub (`.github/workflows/check.yml`).

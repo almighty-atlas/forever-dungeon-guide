@@ -95,7 +95,10 @@ local function makeMovable(f, onStop)
     f:EnableMouse(true)
     f:SetClampedToScreen(true)
     f:RegisterForDrag("LeftButton")
-    f:SetScript("OnDragStart", f.StartMoving)
+    f:SetScript("OnDragStart", function(self)
+        if self == main and ns.Setting("locked") then return end
+        self:StartMoving()
+    end)
     f:SetScript("OnDragStop", function(self)
         self:StopMovingOrSizing()
         if onStop then onStop(self) end
@@ -177,6 +180,7 @@ end
 local function trim(s)
     return (string.gsub(s or "", "^%s*(.-)%s*$", "%1"))
 end
+UI.Trim = trim
 
 ---------------------------------------------------------------------------
 -- Dungeon-Liste
@@ -219,7 +223,7 @@ local function buildList()
     local rows = math.ceil(#routes / 2)
     for i, r in ipairs(routes) do
         local b = button(list, "", LIST_COL_W, function()
-            ns.Select(r.id)
+            ns.Select(r.id, true)
             ns.ambiguous = false
             list:Hide()
             UI.Refresh()
@@ -264,6 +268,8 @@ local function editorSetType(t)
     editor.typeBtn:SetText("Typ: " .. TYPE_LABEL[t] .. "  (klicken zum Wechseln)")
     if t == "quest" then editor.questRow:Show() else editor.questRow:Hide() end
 end
+
+UI.EditorSetType = function(t) editorSetType(t) end
 
 local function buildEditor()
     editor = newFrame("ForeverDungeonGuideEditor", UIParent, 0.95)
@@ -310,6 +316,8 @@ local function buildEditor()
     editor.questBox:SetAutoFocus(false)
     editor.questBox:SetNumeric(true)
     editor.questBox:SetMaxLetters(7)
+    editor.questPick = button(editor.questRow, "Aus Questlog wählen", 150, function() UI.ToggleQuestPicker() end)
+    editor.questPick:SetPoint("LEFT", 170, 0)
     skin("edit", editor.questBox)
 
     editor.verified = checkbox(editor, "geprüft (stimmt so im Spiel)", function() end)
@@ -348,6 +356,45 @@ function UI.OpenEditor(route, i, mode)
     end
     editor:Show()
     editor.textBox.edit:SetFocus()
+end
+
+-- Liste der Quests im Log; Klick uebernimmt die ID (und den Titel, falls noch kein Text)
+local picker
+function UI.ToggleQuestPicker()
+    if picker and picker:IsShown() then picker:Hide() return end
+    if not picker then
+        picker = newFrame("ForeverDungeonGuideQuestPicker", editor, 0.97, "panel")
+        picker:SetFrameStrata("DIALOG")
+        picker.rows = {}
+        picker.empty = text(picker, "GameFontHighlightSmall", 260)
+        picker.empty:SetPoint("TOPLEFT", 10, -10)
+    end
+    picker:ClearAllPoints()
+    picker:SetPoint("TOPLEFT", editor, "TOPRIGHT", 4, 0)
+    local quests = ns.GetQuestLog()
+    for _, b in ipairs(picker.rows) do b:Hide() end
+    for i, q in ipairs(quests) do
+        local b = picker.rows[i]
+        if not b then
+            b = button(picker, "", 280, function(self)
+                editor.questBox:SetText(tostring(self.quest.id))
+                if UI.Trim(editor.textBox.edit:GetText()) == "" then
+                    editor.textBox.edit:SetText(self.quest.title .. ": ")
+                end
+                if editor.stepType ~= "quest" then UI.EditorSetType("quest") end
+                picker:Hide()
+            end)
+            b:SetHeight(20)
+            b:SetPoint("TOPLEFT", 8, -8 - (i - 1) * 22)
+            picker.rows[i] = b
+        end
+        b.quest = q
+        b:SetText(q.title .. "  |cff999999" .. q.id .. "|r")
+        b:Show()
+    end
+    picker.empty:SetText(#quests == 0 and "Keine Quests im Log." or "")
+    picker:SetSize(296, math.max(40, #quests * 22 + 14))
+    picker:Show()
 end
 
 function UI.SaveEditor()
@@ -432,6 +479,11 @@ local function refreshOptions()
     local theme = ns.Setting("theme") or "standard"
     local installed = ns.ThemeInstalled and ns.ThemeInstalled()
     options.cbMinimap:SetChecked(not ns.Setting("minimapHide"))
+    options.cbCompact:SetChecked(ns.Setting("compactCombat") and true or false)
+    options.cbLock:SetChecked(ns.Setting("locked") and true or false)
+    options.cbData:SetChecked(ns.Setting("collectData") ~= false)
+    options.scaleText:SetText(string.format("Größe: %d %%", (ns.Setting("scale") or 1) * 100 + 0.5))
+    options.alphaText:SetText(string.format("Deckkraft: %d %%", (ns.Setting("alpha") or 1) * 100 + 0.5))
     options.cbQuests:SetChecked(ns.Setting("showAllQuests") and true or false)
     options.cbCheck:SetChecked(ns.Setting("checkMode") and true or false)
     options.cbStandard:SetChecked(theme ~= "ellesmere")
@@ -453,7 +505,7 @@ end
 
 local function buildOptions()
     options = newFrame("ForeverDungeonGuideOptions", UIParent, 0.95)
-    options:SetSize(340, 290)
+    options:SetSize(360, 450)
     options:SetPoint("CENTER")
     options:SetFrameStrata("DIALOG")
     makeMovable(options)
@@ -476,21 +528,49 @@ local function buildOptions()
         ns.Setting("checkMode", on); UI.Refresh()
     end)
     options.cbCheck:SetPoint("TOPLEFT", 12, -84)
+    options.cbCompact = checkbox(options, "Im Kampf nur die Anweisung zeigen", function(on)
+        ns.Setting("compactCombat", on); UI.Refresh()
+    end)
+    options.cbCompact:SetPoint("TOPLEFT", 12, -108)
+    options.cbLock = checkbox(options, "Fenster sperren (nicht verschiebbar)", function(on)
+        ns.Setting("locked", on)
+    end)
+    options.cbLock:SetPoint("TOPLEFT", 12, -132)
+    options.cbData = checkbox(options, "Daten zur Verbesserung sammeln (nur lokal, für den Export)", function(on)
+        ns.Setting("collectData", on)
+    end)
+    options.cbData:SetPoint("TOPLEFT", 12, -156)
+
+    local function stepper(label, y, key, minV, maxV, stepV)
+        local fs = text(options, "GameFontHighlightSmall", 140)
+        fs:SetPoint("TOPLEFT", 18, y - 4)
+        local minus = button(options, "-", 26, function()
+            ns.Setting(key, math.max(minV, (ns.Setting(key) or 1) - stepV)); UI.ApplyLook(); refreshOptions()
+        end)
+        minus:SetPoint("TOPLEFT", 160, y)
+        local plus = button(options, "+", 26, function()
+            ns.Setting(key, math.min(maxV, (ns.Setting(key) or 1) + stepV)); UI.ApplyLook(); refreshOptions()
+        end)
+        plus:SetPoint("TOPLEFT", 190, y)
+        return fs
+    end
+    options.scaleText = stepper("Größe", -186, "scale", 0.6, 1.6, 0.1)
+    options.alphaText = stepper("Deckkraft", -212, "alpha", 0.3, 1.0, 0.1)
 
     local l = text(options, "GameFontNormalSmall", 290)
-    l:SetPoint("TOPLEFT", 15, -118)
+    l:SetPoint("TOPLEFT", 15, -248)
     l:SetText("Design:")
     options.cbStandard = checkbox(options, "Standard (Blizzard)", function()
         ns.Setting("theme", "standard"); refreshOptions()
     end)
-    options.cbStandard:SetPoint("TOPLEFT", 12, -132)
+    options.cbStandard:SetPoint("TOPLEFT", 12, -262)
     options.cbEllesmere = checkbox(options, "EllesmereUI", function()
         ns.Setting("theme", "ellesmere"); refreshOptions()
     end)
-    options.cbEllesmere:SetPoint("TOPLEFT", 12, -156)
+    options.cbEllesmere:SetPoint("TOPLEFT", 12, -286)
 
     options.note = text(options, "GameFontHighlightSmall", 310, 1, 0.6, 0.2)
-    options.note:SetPoint("TOPLEFT", 15, -186)
+    options.note:SetPoint("TOPLEFT", 15, -316)
 
     options.reload = button(options, "Jetzt neu laden", 130, function()
         if ReloadUI then ReloadUI() end
@@ -510,6 +590,20 @@ end
 ---------------------------------------------------------------------------
 -- Hauptfenster
 ---------------------------------------------------------------------------
+
+-- Bausteine fuer andere UI-Dateien (Overview.lua)
+UI.W = {
+    newFrame = function(...) return newFrame(...) end,
+    button = function(...) return button(...) end,
+    checkbox = function(...) return checkbox(...) end,
+    text = function(...) return text(...) end,
+    skin = function(...) return skin(...) end,
+    makeMovable = function(...) return makeMovable(...) end,
+    closeOnEscape = function(...) return closeOnEscape(...) end,
+    setEnabled = function(...) return setEnabled(...) end,
+}
+UI.TYPE_LABEL, UI.TYPE_COLOR = TYPE_LABEL, TYPE_COLOR
+function UI.Main() return main end
 
 local function savePosition(self)
     local point, _, relPoint, x, y = self:GetPoint()
@@ -601,9 +695,21 @@ local function buildMain()
         end
     end)
 
-    main.progress = text(main, "GameFontDisableSmall", INNER - 170)
-    main.exportBtn = button(main, "Export", 74, function() UI.ShowExport() end)
-    main.optBtn = button(main, "Optionen", 86, function() UI.ShowOptions() end)
+    main.boss = text(main, "GameFontHighlightSmall", INNER - 90, 0.4, 1, 0.4)
+    main.jumpBtn = button(main, "Springen", 84, function()
+        local r = ns.Current()
+        local h = ns.bossHint
+        if r and h and h.idx then
+            ns.GoTo(r, h.idx, "boss")
+            ns.Step(r, 1)
+        end
+        ns.bossHint = nil
+        UI.Refresh()
+    end)
+    main.progress = text(main, "GameFontDisableSmall", 90)
+    main.overBtn = button(main, "Übersicht", 80, function() UI.ToggleOverview() end)
+    main.exportBtn = button(main, "Export", 64, function() UI.ShowExport() end)
+    main.optBtn = button(main, "Optionen", 80, function() UI.ShowOptions() end)
 
     main:Hide()
 end
@@ -673,9 +779,41 @@ function UI.Refresh()
             .. (s.optional and (sep .. "|cffaaaaaaoptional|r") or "")
         y = setLine(main.status, status, y)
         y = setLine(main.ambig, ns.ambiguous and "Mehrere Flügel möglich: oben auf den Namen klicken, falls es der falsche ist." or nil, y)
+
+        -- Boss besiegt: Hinweis (kein automatisches Weiterschalten)
+        local h = ns.bossHint
+        if h and ns.Now() - (h.at or 0) > 300 then ns.bossHint, h = nil, nil end
+        local showJump = h and h.idx and h.idx ~= i
+        if h then
+            local msg = "Boss besiegt: " .. h.name
+            if showJump then
+                local jpos = 0
+                for k, idx in ipairs(visible) do if idx == h.idx then jpos = k end end
+                msg = msg .. " (Schritt " .. jpos .. ")"
+            elseif h.idx == i then
+                msg = msg .. " - weiter zum nächsten Schritt"
+            end
+            local y0 = y
+            y = setLine(main.boss, msg, y)
+            if showJump then
+                place(main.jumpBtn, y0 + 4, WIDTH - PAD - 84)
+                main.jumpBtn:Show()
+                if y0 - y < 24 then y = y0 - 24 end
+            else
+                main.jumpBtn:Hide()
+            end
+        else
+            setLine(main.boss, nil, y)
+            main.jumpBtn:Hide()
+        end
+        if main.next.LockHighlight then
+            if h and h.idx == i then main.next:LockHighlight() else main.next:UnlockHighlight() end
+        end
+
         y = setLine(main.body, (s.text ~= "" and s.text) or "(kein Text)", y)
-        y = setLine(main.hint, s.hint and ("Tipp: " .. s.hint) or nil, y)
-        y = setLine(main.unsure, (s.uncertain and not s.verified) and ("Unsicher: " .. s.uncertain) or nil, y)
+        local compact = ns.inCombat and ns.Setting("compactCombat")
+        y = setLine(main.hint, (not compact and s.hint) and ("Tipp: " .. s.hint) or nil, y)
+        y = setLine(main.unsure, (not compact and s.uncertain and not s.verified) and ("Unsicher: " .. s.uncertain) or nil, y)
 
         local info = {}
         local area = s.seenSubzone or s.subzone
@@ -685,8 +823,14 @@ function UI.Refresh()
                 .. (ns.IsOnQuest(s.questID) and " (im Log)" or " (nicht im Log)")
         end
         if s.faction then info[#info + 1] = (s.faction == "Horde" and "Horde" or "Allianz") end
-        y = setLine(main.info, #info > 0 and table.concat(info, "   ") or nil, y)
+        local compact = ns.inCombat and ns.Setting("compactCombat")
+        y = setLine(main.info, (not compact and #info > 0) and table.concat(info, "   ") or nil, y)
     end
+    if not s then
+        setLine(main.boss, nil, y)
+        main.jumpBtn:Hide()
+    end
+    local compact = ns.inCombat and ns.Setting("compactCombat")
 
     y = y - 4
     place(main.prev, y)
@@ -695,7 +839,7 @@ function UI.Refresh()
     setEnabled(main.next, pos > 0 and pos < #visible)
     y = y - 26
 
-    local checkMode = ns.Setting("checkMode")
+    local checkMode = ns.Setting("checkMode") and not compact
     local q = (INNER - 9) / 4
     for k, b in ipairs({ main.ok, main.edit, main.add, main.del }) do
         if checkMode then
@@ -712,16 +856,39 @@ function UI.Refresh()
         y = y - 26
     end
 
-    y = y - 4
-    local done = 0
-    for _, st in ipairs(steps) do if st.verified then done = done + 1 end end
-    main.progress:SetText(done .. " von " .. #steps .. " Schritten geprüft")
-    place(main.progress, y - 6)
-    place(main.exportBtn, y, WIDTH - PAD - 164)
-    place(main.optBtn, y, WIDTH - PAD - 86)
-    y = y - 22
+    local footer = { main.progress, main.overBtn, main.exportBtn, main.optBtn }
+    if compact then
+        for _, w in ipairs(footer) do w:Hide() end
+    else
+        y = y - 4
+        local done = 0
+        for _, st in ipairs(steps) do if st.verified then done = done + 1 end end
+        main.progress:SetText(done .. "/" .. #steps .. " geprüft")
+        place(main.progress, y - 6)
+        place(main.overBtn, y, WIDTH - PAD - 232)
+        place(main.exportBtn, y, WIDTH - PAD - 148)
+        place(main.optBtn, y, WIDTH - PAD - 80)
+        for _, w in ipairs(footer) do w:Show() end
+        y = y - 22
+    end
 
     main:SetHeight(-y + PAD)
+    if UI.RefreshOverview then UI.RefreshOverview() end
+end
+
+function UI.ApplyLook()
+    if not main then return end
+    main:SetScale(ns.Setting("scale") or 1)
+    main:SetAlpha(ns.Setting("alpha") or 1)
+end
+
+-- Beim Betreten: "Bei Schritt X weitermachen oder von vorn?"
+function UI.AskResume(route)
+    if not StaticPopup_Show then return end
+    local pos = 0
+    local cur = ns.GetIndex(route)
+    for k, idx in ipairs(ns.VisibleList(route)) do if idx == cur then pos = k end end
+    StaticPopup_Show("FDG_RESUME", route.short or route.name, tostring(pos), { route = route })
 end
 
 function UI.Show()
@@ -772,6 +939,22 @@ function UI.Init()
         }
     end
 
+    if type(StaticPopupDialogs) == "table" then
+        StaticPopupDialogs["FDG_RESUME"] = {
+            text = "%s: Bei Schritt %s weitermachen oder die Route von vorn beginnen?",
+            button1 = "Weitermachen",
+            button2 = "Von vorn",
+            OnCancel = function(_, data, reason)
+                if reason == "clicked" and data and data.route then
+                    ns.Restart(data.route)
+                    UI.Refresh()
+                end
+            end,
+            timeout = 0, whileDead = true, hideOnEscape = false,
+        }
+    end
+
+    UI.ApplyLook()
     if ns.Minimap then ns.Minimap.Init() end
     if ns.CharSetting("shown") then UI.Show() end
 end

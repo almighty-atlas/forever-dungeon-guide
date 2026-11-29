@@ -97,7 +97,7 @@ function M.install(state)
     _G.UnitPosition = function() return nil end
     _G.GetPlayerFacing = function() return nil end
     _G.C_Map = {
-        GetBestMapForUnit = function() return 435 end,
+        GetBestMapForUnit = function() return state.mapID or 435 end,
         GetMapInfo = function(id) return { name = "Waffenkammer", mapType = 4, parentMapID = 0, mapID = id } end,
         GetPlayerMapPosition = function() return nil end,
         GetMapGroupID = function() return nil end,

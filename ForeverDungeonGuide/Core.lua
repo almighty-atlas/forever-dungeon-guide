@@ -3,7 +3,7 @@
 
 local ADDON_NAME, ns = ...
 ns.Routes = ns.Routes or {}
-ns.VERSION = "0.1.0"
+ns.VERSION = "0.2.0"
 
 local DB, CDB -- account-weit / pro Charakter (SavedVariables)
 
@@ -43,6 +43,8 @@ function ns.Str(v)
     return ok and s or "?"
 end
 
+function ns.Now() return ns.Call("time") or 0 end
+
 local function deepcopy(t)
     if type(t) ~= "table" then return t end
     local c = {}
@@ -54,6 +56,9 @@ local function now()
     local ok, d = pcall(date, "%Y-%m-%d %H:%M:%S")
     return ok and d or "?"
 end
+
+ns.deepcopy = deepcopy
+ns.NowText = function() return now() end
 
 local function contains(list, value)
     if type(list) ~= "table" or value == nil then return false end
@@ -81,6 +86,19 @@ local function minimapZone()
     return ns.Call("GetMinimapZoneText") or ns.Call("GetSubZoneText") or ""
 end
 ns.MinimapZone = minimapZone
+
+-- Aktueller Ort (fuer Erkennung, Anlernen und Datensammlung)
+function ns.Context()
+    local name, _, _, _, _, _, _, instID = ns.Call("GetInstanceInfo")
+    return {
+        inInstance = ns.Call("IsInInstance") and true or false,
+        name = name,
+        instanceID = instID,
+        zone = ns.Call("GetRealZoneText") or ns.Call("GetZoneText"),
+        mapID = ns.Call("C_Map.GetBestMapForUnit", "player"),
+        sub = minimapZone(),
+    }
+end
 
 local function contextLine()
     local name, itype, diff, _, _, _, _, instID = ns.Call("GetInstanceInfo")
@@ -155,6 +173,29 @@ function ns.IsOnQuest(questID)
     return false
 end
 
+-- Alle Quests im Log als { {id=, title=}, ... }
+function ns.GetQuestLog()
+    local out = {}
+    local n = ns.Call("C_QuestLog.GetNumQuestLogEntries")
+    if type(n) == "number" and C_QuestLog and type(C_QuestLog.GetInfo) == "function" then
+        for i = 1, n do
+            local info = ns.Call("C_QuestLog.GetInfo", i)
+            if type(info) == "table" and not info.isHeader and info.questID then
+                out[#out + 1] = { id = info.questID, title = info.title or "?" }
+            end
+        end
+        return out
+    end
+    n = ns.Call("GetNumQuestLogEntries")
+    if type(n) == "number" then
+        for i = 1, n do
+            local r = { ns.Call("GetQuestLogTitle", i) }
+            if r[1] and not r[4] and r[8] then out[#out + 1] = { id = r[8], title = r[1] } end
+        end
+    end
+    return out
+end
+
 function ns.IsVisible(step)
     if step.type ~= "quest" then return true end
     if DB and DB.settings.showAllQuests then return true end
@@ -187,18 +228,38 @@ function ns.SetIndex(route, i)
     if route and CDB then CDB.progress[route.id] = i end
 end
 
+-- Zentraler Schrittwechsel: sammelt Daten zum verlassenen Schritt.
+function ns.GoTo(route, i, reason)
+    local old = ns.GetIndex(route)
+    if i == old then return i end
+    if ns.Data then ns.Data.OnStepLeave(route, old, i, reason) end
+    ns.SetIndex(route, i)
+    ns.bossHint = nil
+    if CDB then CDB.lastVisit[route.id] = ns.Now() end
+    return i
+end
+
 -- Liefert den naechsten/vorherigen sichtbaren Index (oder den aktuellen).
 function ns.Step(route, dir)
     local steps = ns.GetSteps(route)
     local i = ns.GetIndex(route) + dir
     while i >= 1 and i <= #steps do
         if ns.IsVisible(steps[i]) then
-            ns.SetIndex(route, i)
-            return i
+            return ns.GoTo(route, i, dir > 0 and "weiter" or "zurueck")
         end
         i = i + dir
     end
     return ns.GetIndex(route)
+end
+
+-- Erster sichtbarer Schritt
+function ns.Restart(route)
+    local steps = ns.GetSteps(route)
+    for i = 1, #steps do
+        if ns.IsVisible(steps[i]) then ns.SetIndex(route, i); break end
+    end
+    ns.bossHint = nil
+    if ns.Data then ns.Data.RunStart(route, "neu") end
 end
 
 -- Falls der aktuelle Schritt ausgeblendet ist: zum naechsten sichtbaren springen.
@@ -226,6 +287,7 @@ function ns.MarkVerified(route, i)
     s.verified = true
     local sub = minimapZone()
     if sub ~= "" then s.seenSubzone = sub end
+    if ns.Data then ns.Data.Learn(route, 1) end
     ns.Diag("geprueft " .. route.id .. " #" .. i .. " sub=" .. ns.Str(sub))
 end
 
@@ -246,7 +308,7 @@ end
 
 function ns.InsertStep(route, after, fields)
     local steps = editable(route)
-    local s = { type = "move", text = "", verified = false, edited = true }
+    local s = { type = "move", text = "", verified = false, edited = true, _key = "n" .. ns.Now() }
     for k, v in pairs(fields) do
         if v ~= "" then s[k] = v end
     end
@@ -270,45 +332,66 @@ end
 -- Dungeon-Erkennung
 ---------------------------------------------------------------------------
 
--- Gibt (route, mehrdeutig) zurueck oder nil.
-function ns.Detect()
-    local inInstance = ns.Call("IsInInstance")
-    if not inInstance then return nil end
-    local name, _, _, _, _, _, _, instID = ns.Call("GetInstanceInfo")
-    local zone = ns.Call("GetRealZoneText") or ns.Call("GetZoneText")
-    local mapID = ns.Call("C_Map.GetBestMapForUnit", "player")
-
-    local candidates = {}
-    for _, r in ipairs(ns.Routes) do
-        local m = r.match or {}
-        if (m.instanceID and m.instanceID == instID)
-            or contains(m.zoneNames, zone) or contains(m.zoneNames, name) then
-            candidates[#candidates + 1] = r
-        end
+local function routeHasSubzone(route, sub)
+    if not sub or sub == "" then return false end
+    for _, st in ipairs(ns.GetSteps(route)) do
+        if st.subzone == sub or st.seenSubzone == sub then return true end
     end
-    if #candidates == 0 then return nil end
-
-    -- Genauer per Karten-ID, falls bekannt
-    local byMap = {}
-    for _, r in ipairs(candidates) do
-        if contains(r.match.mapIDs, mapID) then byMap[#byMap + 1] = r end
-    end
-    if #byMap == 1 then return byMap[1], false end
-    if #byMap > 1 then candidates = byMap end
-    if #candidates == 1 then return candidates[1], false end
-
-    -- Mehrdeutig (z. B. SM-Fluegel): zuletzt gewaehlte Route behalten
-    local current = CDB and ns.GetRoute(CDB.selected)
-    for _, r in ipairs(candidates) do
-        if r == current then return r, true end
-    end
-    return candidates[1], true
+    return false
 end
 
-function ns.Select(id)
+-- Gibt (route, mehrdeutig) zurueck oder nil.
+-- Kandidaten: statische match-Daten ODER angelernte Daten. Danach Punkte:
+-- Karten-ID +10, bekannter Bereich (Subzone) +4, zuletzt gewaehlt +1.
+function ns.Detect(ctx)
+    ctx = ctx or ns.Context()
+    if not ctx.inInstance then return nil end
+    local learned = DB and DB.data.learned or {}
+
+    local best, bestScore, tie = nil, -1, false
+    local count = 0
+    for _, r in ipairs(ns.Routes) do
+        local m = r.match or {}
+        local L = learned[r.id] or {}
+        local isCandidate = (m.instanceID and m.instanceID == ctx.instanceID)
+            or contains(m.zoneNames, ctx.zone) or contains(m.zoneNames, ctx.name)
+            or (L.instanceIDs and ctx.instanceID and L.instanceIDs[ctx.instanceID])
+            or (L.zones and ctx.zone and L.zones[ctx.zone])
+        if isCandidate then
+            count = count + 1
+            local score = 0
+            if ctx.mapID and (contains(m.mapIDs, ctx.mapID) or (L.mapIDs and L.mapIDs[ctx.mapID])) then
+                score = score + 10
+            end
+            if ctx.sub ~= "" and ((L.subzones and L.subzones[ctx.sub]) or routeHasSubzone(r, ctx.sub)) then
+                score = score + 4
+            end
+            if CDB and CDB.selected == r.id then score = score + 1 end
+            if score > bestScore then
+                best, bestScore, tie = r, score, false
+            elseif score == bestScore then
+                tie = true
+            end
+        end
+    end
+    if not best then return nil end
+    local ambiguous = count > 1 and (tie or bestScore < 4)
+    return best, ambiguous
+end
+
+-- manual = true: vom Spieler gewaehlt -> im Dungeon anlernen
+function ns.Select(id, manual)
     if CDB then CDB.selected = id end
     local r = ns.GetRoute(id)
     if r then ns.FixIndex(r) end
+    if r and manual and ns.Call("IsInInstance") then
+        ns.manualPick = true
+        ns.ambiguous = false
+        if ns.Data then
+            ns.Data.Learn(r, 3)
+            ns.Data.RunStart(r, "gewaehlt")
+        end
+    end
     return r
 end
 
@@ -317,49 +400,51 @@ function ns.Current()
 end
 
 ---------------------------------------------------------------------------
--- Export (kopierbarer Text fuer das Repo)
+-- Export (kopierbarer Text: Lua-Datensatz, wird mit tools/scripts/merge_exports.lua ausgewertet)
 ---------------------------------------------------------------------------
 
 local FIELD_ORDER = { "type", "questID", "faction", "text", "hint", "subzone", "seenSubzone",
-    "boss", "optional", "uncertain", "verified" }
+    "boss", "optional", "uncertain", "verified", "edited", "_key" }
 
-local function serializeStep(s)
+local function serializeStep(s, indent)
     local parts = {}
     for _, k in ipairs(FIELD_ORDER) do
         local v = s[k]
         if v ~= nil then
-            local val
-            if type(v) == "string" then
-                val = string.format("%q", v)
-            else
-                val = tostring(v)
-            end
-            parts[#parts + 1] = k .. " = " .. val
+            parts[#parts + 1] = k .. " = " .. ns.Data.Literal(v)
         end
     end
-    return "        { " .. table.concat(parts, ", ") .. " },"
+    return indent .. "{ " .. table.concat(parts, ", ") .. " },"
 end
 
 function ns.BuildExport()
+    local D = ns.Data
+    local _, build, _, iface = ns.Call("GetBuildInfo")
     local out = {}
     out[#out + 1] = "-- ForeverDungeonGuide Export " .. now() .. " (Addon " .. ns.VERSION .. ")"
-    local any = false
+    out[#out + 1] = "-- Bitte unverändert weitergeben. Enthält keine Namen von Charakteren oder Accounts."
+    out[#out + 1] = "return {"
+    out[#out + 1] = "  format = 2, addon = " .. D.Literal(ns.VERSION) .. ", build = " .. D.Literal(ns.Str(build))
+        .. ", interface = " .. D.Literal(tonumber(iface) or ns.Str(iface))
+        .. ", locale = " .. D.Literal(ns.Str(ns.Call("GetLocale"))) .. ", created = " .. D.Literal(now()) .. ","
+    out[#out + 1] = "  edits = {"
     for _, r in ipairs(ns.Routes) do
         local e = DB.edits[r.id]
         if e then
-            any = true
-            out[#out + 1] = ""
-            out[#out + 1] = "-- Route " .. r.id .. " (Basis-Version " .. ns.Str(e.baseVersion)
-                .. ", geaendert " .. ns.Str(e.changed) .. ")"
-            out[#out + 1] = "    steps = {"
-            for _, s in ipairs(e.steps) do out[#out + 1] = serializeStep(s) end
-            out[#out + 1] = "    },"
+            out[#out + 1] = "    " .. r.id .. " = { baseVersion = " .. D.Literal(e.baseVersion or 1)
+                .. ", changed = " .. D.Literal(e.changed or "?") .. ", steps = {"
+            for _, st in ipairs(e.steps) do out[#out + 1] = serializeStep(st, "      ") end
+            out[#out + 1] = "    } },"
         end
     end
-    if not any then out[#out + 1] = "-- (noch keine Aenderungen)" end
+    out[#out + 1] = "  },"
+    out[#out + 1] = "  learned = " .. D.Literal(DB.data.learned, "  ") .. ","
+    out[#out + 1] = "  obs = " .. D.Literal(DB.data.obs, "  ") .. ","
+    out[#out + 1] = "  runs = " .. D.Literal(DB.data.runs, "  ") .. ","
+    out[#out + 1] = "}"
     out[#out + 1] = ""
     out[#out + 1] = "--[[ Diagnose"
-    for _, line in ipairs(DB.diag) do out[#out + 1] = line end
+    for _, line in ipairs(DB.diag) do out[#out + 1] = (string.gsub(line, "%]%]", "] ]")) end
     out[#out + 1] = "--]]"
     return table.concat(out, "\n")
 end
@@ -394,22 +479,41 @@ end
 local frame = CreateFrame("Frame")
 local lastContext
 
+local RESUME_GAP = 20 * 60 -- laenger weg als 20 Minuten: fragen, ob von vorn
+
 local function onEnterArea()
-    local ctx = contextLine()
-    if ctx ~= lastContext then
-        lastContext = ctx
-        ns.Diag("ort " .. ctx)
+    local line = contextLine()
+    if line ~= lastContext then
+        lastContext = line
+        ns.Diag("ort " .. line)
     end
-    local route, ambiguous = ns.Detect()
+    local ctx = ns.Context()
+    if not ctx.inInstance then
+        ns.manualPick = false
+        ns.ambiguous = false
+        if ns.Data then ns.Data.RunEnd() end
+        if ns.UI then ns.UI.Refresh() end
+        return
+    end
+    local route, ambiguous = ns.Detect(ctx)
     if route then
         ns.Select(route.id)
         ns.ambiguous = ambiguous
+        local last = CDB.lastVisit[route.id] or 0
+        local fresh = (ns.Now() - last) > RESUME_GAP
+        CDB.lastVisit[route.id] = ns.Now()
+        if fresh then
+            if ns.Data then ns.Data.RunStart(route, "betreten") end
+            if ns.GetIndex(route) > 1 and ns.UI then ns.UI.AskResume(route) end
+        end
         if ns.UI then ns.UI.Show() end
     else
         ns.ambiguous = false
+        if ns.Data then ns.Data.RunEnd() end -- unbekannte Instanz: alten Run abschliessen
     end
     if ns.UI then ns.UI.Refresh() end
 end
+ns.OnEnterArea = onEnterArea
 
 local handlers = {}
 
@@ -419,18 +523,32 @@ function handlers.ADDON_LOADED(name)
         settings = { showAllQuests = false, checkMode = true },
         edits = {},
         diag = {},
+        data = {},
     })
     ForeverDungeonGuideCharDB = defaults(ForeverDungeonGuideCharDB or {}, {
         progress = {},
         selected = nil,
         pos = nil,
+        lastVisit = {},
     })
     DB, CDB = ForeverDungeonGuideDB, ForeverDungeonGuideCharDB
     -- neue Einstellungen auch in bestehenden SavedVariables ergaenzen
     defaults(DB.settings, {
         showAllQuests = false, checkMode = true,
         theme = "standard", minimapHide = false, minimapAngle = 225,
+        collectData = true, compactCombat = true, locked = false, scale = 1.0, alpha = 1.0,
     })
+    defaults(DB, { data = {} })
+    defaults(DB.data, { learned = {}, obs = {}, runs = {} })
+    defaults(CDB, { lastVisit = {} })
+    -- stabile Schritt-Kennungen: Position in der Routen-Datei (fuer die Datensammlung)
+    for _, r in ipairs(ns.Routes) do
+        for i, st in ipairs(r.steps) do st._key = st._key or i end
+        local e = DB.edits[r.id]
+        if e and e.steps then
+            for i, st in ipairs(e.steps) do st._key = st._key or ("e" .. i) end
+        end
+    end
     ns.activeTheme = DB.settings.theme -- Design gilt fuer die ganze Sitzung
     if not ns.GetRoute(CDB.selected) and ns.Routes[1] then CDB.selected = ns.Routes[1].id end
     ns.Diag("geladen " .. ns.VERSION)
@@ -455,6 +573,15 @@ local function onSubzone()
         local r = ns.Current()
         if ns.Call("IsInInstance") and r then
             ns.Diag("subzone " .. ns.Str(sub) .. " (bei " .. r.id .. " #" .. ns.GetIndex(r) .. ")")
+            -- unklarer Fluegel? mit dem neuen Bereich nochmal bewerten
+            if ns.ambiguous and not ns.manualPick then
+                local route, ambiguous = ns.Detect()
+                if route then
+                    if route ~= r then ns.Diag("Erkennung wechselt zu " .. route.id .. " (Bereich " .. ns.Str(sub) .. ")") end
+                    ns.Select(route.id)
+                    ns.ambiguous = ambiguous
+                end
+            end
         end
     end
     if ns.UI then ns.UI.Refresh() end
@@ -465,7 +592,18 @@ handlers.ZONE_CHANGED_INDOORS = onSubzone
 function handlers.ENCOUNTER_END(encounterID, encounterName, _, _, success)
     ns.Diag("encounter_end id=" .. ns.Str(encounterID) .. " name=" .. ns.Str(encounterName)
         .. " erfolg=" .. ns.Str(success))
+    if ns.Data then ns.Data.OnEncounter(encounterID, encounterName, success) end
+    if ns.UI then ns.UI.Refresh() end
 end
+
+local function onCombat(inCombat)
+    return function()
+        ns.inCombat = inCombat
+        if ns.UI then ns.UI.Refresh() end
+    end
+end
+handlers.PLAYER_REGEN_DISABLED = onCombat(true)
+handlers.PLAYER_REGEN_ENABLED = onCombat(false)
 
 local function onQuestChange()
     if ns.UI then ns.UI.Refresh() end
@@ -503,4 +641,51 @@ end
 
 function ForeverDungeonGuide_OnCompartmentClick()
     if ns.UI then ns.UI.Toggle() end
+end
+
+-- Tastenbelegung (Bindings.xml)
+BINDING_HEADER_FOREVERDUNGEONGUIDE = "Forever Dungeon Guide"
+BINDING_NAME_FOREVERDUNGEONGUIDE_NEXT = "Nächster Schritt"
+BINDING_NAME_FOREVERDUNGEONGUIDE_PREV = "Vorheriger Schritt"
+BINDING_NAME_FOREVERDUNGEONGUIDE_TOGGLE = "Fenster ein/aus"
+BINDING_NAME_FOREVERDUNGEONGUIDE_OVERVIEW = "Schrittübersicht ein/aus"
+BINDING_NAME_FOREVERDUNGEONGUIDE_POST = "Schritt in den Gruppenchat"
+
+local function safe(fn)
+    return function()
+        local ok, err = pcall(fn)
+        if not ok then ns.Diag("FEHLER Taste: " .. ns.Str(err)) end
+    end
+end
+ForeverDungeonGuide_Next = safe(function() ns.Step(ns.Current(), 1); if ns.UI then ns.UI.Refresh() end end)
+ForeverDungeonGuide_Prev = safe(function() ns.Step(ns.Current(), -1); if ns.UI then ns.UI.Refresh() end end)
+ForeverDungeonGuide_Toggle = safe(function() if ns.UI then ns.UI.Toggle() end end)
+ForeverDungeonGuide_Overview = safe(function() if ns.UI then ns.UI.ToggleOverview() end end)
+ForeverDungeonGuide_Post = safe(function() ns.PostStep() end)
+
+-- Aktuellen Schritt in den Gruppen-/Instanzchat schreiben
+function ns.PostStep()
+    local r = ns.Current()
+    local st = r and ns.GetSteps(r)[ns.GetIndex(r)]
+    if not st then return end
+    local msg = "[Guide] " .. (st.text or "")
+    if #msg > 250 then msg = string.sub(msg, 1, 247) .. "..." end
+    local channel
+    if ns.Call("IsInGroup", LE_PARTY_CATEGORY_INSTANCE) then
+        channel = "INSTANCE_CHAT"
+    elseif ns.Call("IsInGroup") then
+        channel = "PARTY"
+    end
+    if not channel then
+        if DEFAULT_CHAT_FRAME then DEFAULT_CHAT_FRAME:AddMessage("|cff33ccff[Guide]|r Nicht in einer Gruppe: " .. (st.text or "")) end
+        return
+    end
+    local sent = false
+    if C_ChatInfo and type(C_ChatInfo.SendChatMessage) == "function" then
+        sent = pcall(C_ChatInfo.SendChatMessage, msg, channel)
+    end
+    if not sent and type(SendChatMessage) == "function" then
+        sent = pcall(SendChatMessage, msg, channel)
+    end
+    if not sent then ns.Diag("Chat senden nicht möglich (" .. channel .. ")") end
 end

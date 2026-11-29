@@ -1,0 +1,17 @@
+<Bindings>
+	<Binding name="FOREVERDUNGEONGUIDE_NEXT" header="FOREVERDUNGEONGUIDE" category="ADDONS">
+		ForeverDungeonGuide_Next()
+	</Binding>
+	<Binding name="FOREVERDUNGEONGUIDE_PREV" category="ADDONS">
+		ForeverDungeonGuide_Prev()
+	</Binding>
+	<Binding name="FOREVERDUNGEONGUIDE_TOGGLE" category="ADDONS">
+		ForeverDungeonGuide_Toggle()
+	</Binding>
+	<Binding name="FOREVERDUNGEONGUIDE_OVERVIEW" category="ADDONS">
+		ForeverDungeonGuide_Overview()
+	</Binding>
+	<Binding name="FOREVERDUNGEONGUIDE_POST" category="ADDONS">
+		ForeverDungeonGuide_Post()
+	</Binding>
+</Bindings>

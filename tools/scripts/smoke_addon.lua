@@ -79,13 +79,15 @@ for _, f in ipairs(mock.frames) do if rawget(f, "route") and f.route.id == "RFD"
 assert(main.routeBtn.label:GetText():find("Klingenhauer"))
 print("RFD:", status(), "|", body())
 
--- Export
+-- Export: muss ein gueltiger Lua-Datensatz sein
 main.exportBtn:Click()
 local exp = ForeverDungeonGuideExport.edit:GetText()
-assert(exp:find("Route SM_ARMORY") and exp:find("Treppe hoch") and exp:find("Diagnose"))
-local chunk = loadstring("return {" .. exp:match("steps = (%b{})") .. "}")
-assert(chunk, "Export muss gueltiges Lua sein")
-print(exp:sub(1, 600))
+assert(exp:find("SM_ARMORY = {") and exp:find("Treppe hoch") and exp:find("Diagnose"), exp:sub(1, 300))
+local chunk, err = loadstring(exp)
+assert(chunk, "Export muss gueltiges Lua sein: " .. tostring(err))
+local data = chunk()
+assert(data.format == 2 and data.edits.SM_ARMORY.steps[2].text:find("Treppe hoch"))
+print(exp:sub(1, 400))
 
 -- Pruefmodus aus -> Buttons weg
 opt.cbCheck:SetChecked(false); opt.cbCheck:GetScript("OnClick")(opt.cbCheck)
