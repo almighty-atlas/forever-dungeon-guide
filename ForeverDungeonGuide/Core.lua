@@ -3,7 +3,7 @@
 
 local ADDON_NAME, ns = ...
 ns.Routes = ns.Routes or {}
-ns.VERSION = "0.2.1"
+ns.VERSION = "0.2.2"
 
 local DB, CDB -- account-weit / pro Charakter (SavedVariables)
 
@@ -165,6 +165,13 @@ function ns.Context()
     }
 end
 
+-- Kennung der aktuellen Instanz (fuer "Fenster hier geschlossen")
+function ns.InstanceKey(ctx)
+    ctx = ctx or ns.Context()
+    if not ctx.inInstance then return nil end
+    return ns.Str(ctx.instanceID) .. ":" .. ns.Str(ctx.name)
+end
+
 local function contextLine()
     local name, itype, diff, _, _, _, _, instID = ns.Call("GetInstanceInfo")
     local mapID = ns.Call("C_Map.GetBestMapForUnit", "player")
@@ -261,10 +268,29 @@ function ns.GetQuestLog()
     return out
 end
 
+-- "Horde" / "Alliance" oder nil, wenn unbekannt
+function ns.PlayerFaction()
+    local f = ns.Call("UnitFactionGroup", "player")
+    if f == "Horde" or f == "Alliance" then return f end
+    return nil
+end
+
+-- Warum ein Schritt ausgeblendet ist (nil = sichtbar)
+function ns.HiddenReason(step)
+    local S = DB and DB.settings or {}
+    if step.faction and not S.showOtherFaction then
+        local f = ns.PlayerFaction()
+        if f and step.faction ~= f then return "andere Fraktion" end
+    end
+    if step.optional and S.hideOptional then return "optional ausgeblendet" end
+    if step.type == "quest" and not S.showAllQuests and not ns.IsOnQuest(step.questID) then
+        return "Quest nicht im Log"
+    end
+    return nil
+end
+
 function ns.IsVisible(step)
-    if step.type ~= "quest" then return true end
-    if DB and DB.settings.showAllQuests then return true end
-    return ns.IsOnQuest(step.questID)
+    return ns.HiddenReason(step) == nil
 end
 
 -- Liste der sichtbaren Schritt-Indizes
@@ -561,6 +587,7 @@ local function onEnterArea()
     end
     local ctx = ns.Context()
     if not ctx.inInstance then
+        CDB.closedIn = nil
         ns.manualPick = false
         ns.ambiguous = false
         if ns.Data then ns.Safe("Run", ns.Data.RunEnd) end
@@ -579,7 +606,8 @@ local function onEnterArea()
             if ns.Data then ns.Safe("Run", ns.Data.RunStart, route, "betreten") end
             if ns.GetIndex(route) > 1 and ns.UI then ns.UI.AskResume(route) end
         end
-        if ns.UI then ns.UI.Show() end
+        -- selbst geschlossen? Dann in dieser Instanz nicht wieder aufdraengen
+        if ns.UI and CDB.closedIn ~= ns.InstanceKey(ctx) then ns.UI.Show() end
     else
         ns.ambiguous = false
         if ns.Data then ns.Safe("Run", ns.Data.RunEnd) end -- unbekannte Instanz: alten Run abschliessen
@@ -608,7 +636,7 @@ function handlers.ADDON_LOADED(name)
     DB, CDB = ForeverDungeonGuideDB, ForeverDungeonGuideCharDB
     -- neue Einstellungen auch in bestehenden SavedVariables ergaenzen
     defaults(DB.settings, {
-        showAllQuests = false, checkMode = true,
+        showAllQuests = false, checkMode = true, showOtherFaction = false, hideOptional = false,
         theme = "standard", minimapHide = false, minimapAngle = 225,
         collectData = true, compactCombat = true, locked = false, scale = 1.0, alpha = 1.0,
     })

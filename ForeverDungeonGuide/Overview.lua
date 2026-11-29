@@ -30,9 +30,14 @@ local function build()
     local post = Wd.button(overview, "Schritt in Gruppe posten", 180, function() ns.PostStep() end)
     post:SetPoint("TOPLEFT", 110, -32)
 
+    -- Vorab-Hinweise der Route (Schluessel, Vorquests); Liste beginnt darunter
+    overview.notes = Wd.text(overview, "GameFontHighlightSmall", W - 30, 0.95, 0.85, 0.55)
+    overview.notes:SetPoint("TOPLEFT", 14, -60)
+
     local scroll = Wd.scrollFrame("ForeverDungeonGuideOverviewScroll", overview)
     scroll:SetPoint("TOPLEFT", 12, -62)
     scroll:SetPoint("BOTTOMRIGHT", -32, 12)
+    overview.scroll = scroll
     local child = CreateFrame("Frame", nil, scroll)
     child:SetSize(W - 50, 10)
     scroll:SetScrollChild(child)
@@ -55,6 +60,20 @@ local function row(i)
     if r.label.SetWordWrap then r.label:SetWordWrap(false) end
     UI.W.skin("font", r.label)
     r:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
+    -- voller Text als Tooltip (die Zeile selbst ist abgeschnitten)
+    r:SetScript("OnEnter", function(self)
+        local route = ns.Current()
+        local st = route and self.index and ns.GetSteps(route)[self.index]
+        if not st or not GameTooltip then return end
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:AddLine(st.text or "", 1, 1, 1, true)
+        if st.hint then GameTooltip:AddLine("Tipp: " .. st.hint, 0.75, 0.85, 1, true) end
+        if st.uncertain and not st.verified then GameTooltip:AddLine("Unsicher: " .. st.uncertain, 1, 0.6, 0.2, true) end
+        local why = ns.HiddenReason(st)
+        if why then GameTooltip:AddLine("Ausgeblendet: " .. why, 0.6, 0.6, 0.6) end
+        GameTooltip:Show()
+    end)
+    r:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
     r:SetScript("OnClick", function(self)
         local route = ns.Current()
         if route and self.index then
@@ -71,12 +90,27 @@ function UI.RefreshOverview()
     local route = ns.Current()
     if not route then return end
     overview.title:SetText((route.short or route.name) .. " - Schritte")
+    local top = -62
+    if route.notes then
+        overview.notes:SetText("Vorab: " .. route.notes)
+        overview.notes:Show()
+        local h = overview.notes:GetStringHeight() or 12
+        if h < 10 then h = 12 end
+        top = -60 - h - 6
+    else
+        overview.notes:SetText("")
+        overview.notes:Hide()
+    end
+    overview.scroll:ClearAllPoints()
+    overview.scroll:SetPoint("TOPLEFT", 12, top)
+    overview.scroll:SetPoint("BOTTOMRIGHT", -32, 12)
     local steps = ns.GetSteps(route)
     local cur = ns.GetIndex(route)
     local visibleNo = 0
     for i, st in ipairs(steps) do
         local r = row(i)
-        local visible = ns.IsVisible(st)
+        local why = ns.HiddenReason(st)
+        local visible = why == nil
         local no
         if visible then
             visibleNo = visibleNo + 1
@@ -95,7 +129,7 @@ function UI.RefreshOverview()
             color = "|cffffffff"
         end
         local tag = (UI.TYPE_COLOR[st.type] or "") .. (UI.TYPE_LABEL[st.type] or "?") .. "|r"
-        local suffix = (not visible) and "  |cff777777(Quest nicht im Log)|r" or ""
+        local suffix = (not visible) and ("  |cff777777(" .. why .. ")|r") or ""
         r.label:SetText(no .. " " .. tag .. "  " .. color .. (st.text or "") .. "|r" .. suffix)
         r.index = i
         r:Show()

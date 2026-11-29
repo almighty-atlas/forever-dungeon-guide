@@ -103,7 +103,10 @@ function M.install(state)
     _G.date = os.date
     _G.time = os.time
     _G.GetBuildInfo = function() return "1.60.1", "99999", "Nov 1 2026", 16001 end
-    _G.IsInInstance = function() return true, "party" end
+    _G.IsInInstance = function()
+        if state.outside then return false, "none" end
+        return true, "party"
+    end
     _G.GetZoneText = function() return state.zone or "Scharlachrotes Kloster" end
     _G.GetRealZoneText = _G.GetZoneText
     _G.GetSubZoneText = function() return state.subzone or "" end

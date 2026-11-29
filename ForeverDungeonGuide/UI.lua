@@ -512,6 +512,8 @@ local function refreshOptions()
     options.scaleText:SetText(string.format("Größe: %d %%", (ns.Setting("scale") or 1) * 100 + 0.5))
     options.alphaText:SetText(string.format("Deckkraft: %d %%", (ns.Setting("alpha") or 1) * 100 + 0.5))
     options.cbQuests:SetChecked(ns.Setting("showAllQuests") and true or false)
+    options.cbFaction:SetChecked(ns.Setting("showOtherFaction") and true or false)
+    options.cbOptional:SetChecked(ns.Setting("hideOptional") and true or false)
     options.cbCheck:SetChecked(ns.Setting("checkMode") and true or false)
     options.cbStandard:SetChecked(theme ~= "ellesmere")
     options.cbEllesmere:SetChecked(theme == "ellesmere")
@@ -532,7 +534,7 @@ end
 
 local function buildOptions()
     options = newFrame("ForeverDungeonGuideOptions", UIParent, 0.95)
-    options:SetSize(360, 450)
+    options:SetSize(360, 500)
     options:SetPoint("CENTER")
     options:SetFrameStrata("DIALOG")
     makeMovable(options)
@@ -551,22 +553,30 @@ local function buildOptions()
         ns.Setting("showAllQuests", on); UI.Refresh()
     end)
     options.cbQuests:SetPoint("TOPLEFT", 12, -60)
+    options.cbFaction = checkbox(options, "Schritte der anderen Fraktion anzeigen", function(on)
+        ns.Setting("showOtherFaction", on); UI.Refresh()
+    end)
+    options.cbFaction:SetPoint("TOPLEFT", 12, -84)
+    options.cbOptional = checkbox(options, "Optionale Bosse und Abstecher ausblenden", function(on)
+        ns.Setting("hideOptional", on); UI.Refresh()
+    end)
+    options.cbOptional:SetPoint("TOPLEFT", 12, -108)
     options.cbCheck = checkbox(options, "Prüfmodus (Knöpfe Stimmt / Ändern / Neu / Löschen)", function(on)
         ns.Setting("checkMode", on); UI.Refresh()
     end)
-    options.cbCheck:SetPoint("TOPLEFT", 12, -84)
+    options.cbCheck:SetPoint("TOPLEFT", 12, -132)
     options.cbCompact = checkbox(options, "Im Kampf nur die Anweisung zeigen", function(on)
         ns.Setting("compactCombat", on); UI.Refresh()
     end)
-    options.cbCompact:SetPoint("TOPLEFT", 12, -108)
+    options.cbCompact:SetPoint("TOPLEFT", 12, -156)
     options.cbLock = checkbox(options, "Fenster sperren (nicht verschiebbar)", function(on)
         ns.Setting("locked", on)
     end)
-    options.cbLock:SetPoint("TOPLEFT", 12, -132)
+    options.cbLock:SetPoint("TOPLEFT", 12, -180)
     options.cbData = checkbox(options, "Daten zur Verbesserung sammeln (nur lokal, für den Export)", function(on)
         ns.Setting("collectData", on)
     end)
-    options.cbData:SetPoint("TOPLEFT", 12, -156)
+    options.cbData:SetPoint("TOPLEFT", 12, -204)
 
     local function stepper(label, y, key, minV, maxV, stepV)
         local fs = text(options, "GameFontHighlightSmall", 140)
@@ -581,23 +591,23 @@ local function buildOptions()
         plus:SetPoint("TOPLEFT", 190, y)
         return fs
     end
-    options.scaleText = stepper("Größe", -186, "scale", 0.6, 1.6, 0.1)
-    options.alphaText = stepper("Deckkraft", -212, "alpha", 0.3, 1.0, 0.1)
+    options.scaleText = stepper("Größe", -234, "scale", 0.6, 1.6, 0.1)
+    options.alphaText = stepper("Deckkraft", -260, "alpha", 0.3, 1.0, 0.1)
 
     local l = text(options, "GameFontNormalSmall", 290)
-    l:SetPoint("TOPLEFT", 15, -248)
+    l:SetPoint("TOPLEFT", 15, -296)
     l:SetText("Design:")
     options.cbStandard = checkbox(options, "Standard (Blizzard)", function()
         ns.Setting("theme", "standard"); refreshOptions()
     end)
-    options.cbStandard:SetPoint("TOPLEFT", 12, -262)
+    options.cbStandard:SetPoint("TOPLEFT", 12, -310)
     options.cbEllesmere = checkbox(options, "EllesmereUI", function()
         ns.Setting("theme", "ellesmere"); refreshOptions()
     end)
-    options.cbEllesmere:SetPoint("TOPLEFT", 12, -286)
+    options.cbEllesmere:SetPoint("TOPLEFT", 12, -334)
 
     options.note = text(options, "GameFontHighlightSmall", 310, 1, 0.6, 0.2)
-    options.note:SetPoint("TOPLEFT", 15, -316)
+    options.note:SetPoint("TOPLEFT", 15, -364)
 
     options.reload = button(options, "Jetzt neu laden", 130, function()
         if ReloadUI then ReloadUI() end
@@ -665,8 +675,11 @@ local function buildMain()
     tb:SetScript("OnEnter", function(self)
         self.label:SetAlpha(0.8)
         if GameTooltip then
+            local r = ns.Current()
             GameTooltip:SetOwner(self, "ANCHOR_BOTTOMLEFT")
             GameTooltip:AddLine("Dungeon wechseln")
+            if r and r.level then GameTooltip:AddLine("Stufe " .. r.level, 0.7, 0.7, 0.7) end
+            if r and r.notes then GameTooltip:AddLine("Vorab: " .. r.notes, 0.95, 0.85, 0.55, true) end
             GameTooltip:Show()
         end
     end)
@@ -699,10 +712,12 @@ local function buildMain()
         ns.Restart(ns.Current())
         UI.Refresh()
     end)
+    main.notes = text(main, "GameFontHighlightSmall", nil, 0.95, 0.85, 0.55)
     main.body = text(main, "GameFontHighlight")
     main.hint = text(main, "GameFontHighlightSmall", nil, 0.75, 0.85, 1)
     main.unsure = text(main, "GameFontHighlightSmall", nil, 1, 0.6, 0.2)
     main.info = text(main, "GameFontDisableSmall")
+    main.nextStep = text(main, "GameFontDisableSmall")
 
     local half = (INNER - 6) / 2
     main.prev = button(main, "< Zurück", half, function()
@@ -815,10 +830,12 @@ function UI.Refresh()
         hideResume()
         y = setLine(main.status, "Keine sichtbaren Schritte", y)
         y = setLine(main.ambig, nil, y)
-        y = setLine(main.body, "Alle Schritte dieser Route sind Quest-Schritte für Quests, die nicht im Log sind. In den Optionen 'Alle Quest-Schritte anzeigen' einschalten.", y)
+        y = setLine(main.notes, nil, y)
+        y = setLine(main.body, "Alle Schritte dieser Route sind ausgeblendet (Quests nicht im Log, andere Fraktion oder optional). In den Optionen lassen sie sich wieder einblenden.", y)
         y = setLine(main.hint, nil, y)
         y = setLine(main.unsure, nil, y)
         y = setLine(main.info, nil, y)
+        y = setLine(main.nextStep, nil, y)
         s = nil
     else
         local sep = "  |cff666666-|r  "
@@ -873,9 +890,12 @@ function UI.Refresh()
             if h and h.idx == i then main.next:LockHighlight() else main.next:UnlockHighlight() end
         end
 
-        y = setLine(main.body, (s.text ~= "" and s.text) or "(kein Text)", y)
         local compact = ns.inCombat and ns.Setting("compactCombat")
-        y = setLine(main.hint, (not compact and s.hint) and ("Tipp: " .. s.hint) or nil, y)
+        -- Vorab-Hinweise der Route (Schluessel, Vorquests, Bedingungen) beim ersten Schritt
+        y = setLine(main.notes, (pos == 1 and route.notes and not compact) and ("Vorab: " .. route.notes) or nil, y)
+        y = setLine(main.body, (s.text ~= "" and s.text) or "(kein Text)", y)
+        -- beim Boss bleibt der Tipp auch im Kampf stehen: dann ist er die Taktik
+        y = setLine(main.hint, ((not compact or s.type == "boss") and s.hint) and ("Tipp: " .. s.hint) or nil, y)
         y = setLine(main.unsure, (not compact and s.uncertain and not s.verified) and ("Unsicher: " .. s.uncertain) or nil, y)
 
         local info = {}
@@ -886,8 +906,16 @@ function UI.Refresh()
                 .. (ns.IsOnQuest(s.questID) and " (im Log)" or " (nicht im Log)")
         end
         if s.faction then info[#info + 1] = (s.faction == "Horde" and "Horde" or "Allianz") end
-        local compact = ns.inCombat and ns.Setting("compactCombat")
         y = setLine(main.info, (not compact and #info > 0) and table.concat(info, "   ") or nil, y)
+
+        -- Vorschau: was kommt danach? (auch im Kampf, damit man den Pull planen kann)
+        local nxt = visible[pos + 1] and steps[visible[pos + 1]]
+        local preview
+        if nxt then
+            preview = "Danach: " .. (TYPE_LABEL[nxt.type] and (TYPE_LABEL[nxt.type] .. " - ") or "")
+                .. ns.Utf8Trunc(nxt.text or "", 140)
+        end
+        y = setLine(main.nextStep, preview, y)
     end
     if not s then
         setLine(main.boss, nil, y)
@@ -958,6 +986,7 @@ function UI.Show()
     if not main then return end
     main:Show()
     ns.CharSetting("shown", true)
+    ns.CharSetting("closedIn", false)
     UI.Refresh()
 end
 
@@ -966,6 +995,8 @@ function UI.Hide()
     main:Hide()
     if list then list:Hide() end
     ns.CharSetting("shown", false)
+    -- in dieser Instanz nicht von selbst wieder oeffnen
+    ns.CharSetting("closedIn", ns.InstanceKey() or false)
 end
 
 function UI.Toggle()

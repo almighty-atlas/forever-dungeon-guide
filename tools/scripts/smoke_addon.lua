@@ -25,14 +25,18 @@ print("1:", status(), "|", body())
 main.next:Click(); print("2:", status(), "|", body())
 main.prev:Click(); assert(status():find("Schritt 1 von"))
 
--- Quest-Filter: 1053 (Allianz) nicht im Log -> ausgeblendet, 1048 sichtbar
+-- Quest-Filter: 1053 (Allianz) nicht im Log -> ausgeblendet, 1048 sichtbar.
+-- Horde-Charakter: die Allianz-Quest erscheint erst mit "andere Fraktion anzeigen".
 local function visibleCount() return tonumber(status():match("von (%d+)")) end
 local n1 = visibleCount()
 main.optBtn:Click(); local opt = ForeverDungeonGuideOptions
 opt.cbQuests:SetChecked(true); opt.cbQuests:GetScript("OnClick")(opt.cbQuests)
 local n2 = visibleCount()
-print("sichtbar ohne/mit allen Quests:", n1, n2)
-assert(n2 == n1 + 1)
+opt.cbFaction:SetChecked(true); opt.cbFaction:GetScript("OnClick")(opt.cbFaction)
+local n3 = visibleCount()
+print("sichtbar ohne/mit allen Quests/mit anderer Fraktion:", n1, n2, n3)
+assert(n2 == n1 and n3 == n1 + 1)
+opt.cbFaction:SetChecked(false); opt.cbFaction:GetScript("OnClick")(opt.cbFaction)
 opt.cbQuests:SetChecked(false); opt.cbQuests:GetScript("OnClick")(opt.cbQuests)
 
 -- Stimmt -> geprueft + weiter

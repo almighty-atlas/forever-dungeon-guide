@@ -81,6 +81,11 @@ Das Fenster geht im Dungeon von selbst auf. Sonst öffnest du es über das
 - Oben steht der Dungeon. Ein Klick darauf öffnet die Liste zum Wechseln, z. B. für
   einen anderen Flügel des Klosters.
 - **< Zurück / Weiter >** blättert durch die Schritte.
+- **Vorab:** Beim ersten Schritt steht, was du vor dem Start wissen musst (Schlüssel,
+  Vorquests, Bedingungen). Dasselbe zeigt der Tooltip über dem Dungeon-Namen und die Übersicht.
+- **Danach:** Unter dem aktuellen Schritt steht klein der nächste – auch im Kampf.
+- **Filter:** Schritte der anderen Fraktion sind ausgeblendet; optionale Bosse lassen
+  sich in den Optionen ausblenden. Die Übersicht zeigt ausgeblendete Schritte grau mit Grund.
 - Unten links steht, wie viele Schritte der Route schon geprüft sind.
 - **Übersicht** öffnet links neben dem Fenster alle Schritte der Route als Liste. Ein
   Klick auf eine Zeile springt zu diesem Schritt. Dort gibt es auch „Von vorn“ und
@@ -91,7 +96,10 @@ Das Fenster geht im Dungeon von selbst auf. Sonst öffnest du es über das
 - **Boss-Hinweis:** Nach einem Bosskill erscheint „Boss besiegt: …“. Stehst du auf dem
   Boss-Schritt, leuchtet „Weiter“ auf. Stehst du woanders, gibt es „Springen“. Weitergeschaltet
   wird nie automatisch.
-- **Im Kampf** zeigt das Fenster nur die Anweisung (abschaltbar).
+- **Im Kampf** zeigt das Fenster nur die Anweisung und die Vorschau (abschaltbar). Beim
+  Boss-Schritt bleibt der Tipp stehen, denn dann ist er die Taktik.
+- **Fenster zu:** Schließt du das Fenster im Dungeon, bleibt es dort zu und geht erst im
+  nächsten Dungeon wieder von selbst auf.
 - **Schritt in Gruppe posten:** Während eines Bosskampfs sperrt das Spiel Chatnachrichten
   von Addons. Dann zeigt das Addon den Schritt nur dir an, statt eine Fehlermeldung des
   Spiels auszulösen.
@@ -106,7 +114,8 @@ Nächster Schritt, Vorheriger Schritt, Fenster ein/aus, Schrittübersicht und
 
 ### Optionen
 
-Minimap-Symbol ein/aus, alle Quest-Schritte anzeigen, Prüfmodus, kompakt im Kampf,
+Minimap-Symbol ein/aus, alle Quest-Schritte anzeigen, Schritte der anderen Fraktion
+anzeigen, optionale Bosse ausblenden, Prüfmodus, kompakt im Kampf,
 Fenster sperren, Größe und Deckkraft, Datensammlung ein/aus und Design.
 
 ### Design: Standard oder EllesmereUI
