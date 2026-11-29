@@ -25,16 +25,19 @@ local function findButton(label)
     for _, f in ipairs(mock.frames) do if rawget(f, "text") == label then return f end end
 end
 
--- 1) erster Besuch: mehrdeutig, Friedhof vorgeschlagen; Spieler waehlt Waffenkammer -> angelernt
+-- 1) erster Besuch: mehrdeutig, Friedhof vorgeschlagen; Spieler waehlt Waffenkammer.
+--    Gelernt wird erst, wenn er in der Route weiterschaltet.
 assert(routeName():find("Friedhof"), routeName())
 clickRoute("SM_ARMORY")
 assert(routeName():find("Waffenkammer"))
+assert(DB.data.learned.SM_ARMORY == nil, "nur Auswahl darf noch nichts lernen")
+ForeverDungeonGuide_Next()
 local L = DB.data.learned.SM_ARMORY
 assert(L and L.subzones["Waffenkammer"] == 3 and L.instanceIDs[189] == 3 and L.mapIDs[435] == 3, "Anlernen fehlt")
 assert(#DB.data.runs == 1 and DB.data.runs[1].route == "SM_ARMORY")
 
--- 2) Weiter per Taste -> Beobachtungen pro Schritt
-ForeverDungeonGuide_Next(); ForeverDungeonGuide_Next()
+-- 2) Weiter per Taste -> Beobachtungen pro Schritt (Schritt 1 -> 2 kam schon oben)
+ForeverDungeonGuide_Next()
 local o = DB.data.obs.SM_ARMORY.steps
 assert(o[1] and o[1].n == 1 and o[1].subzones["Waffenkammer"] == 1, "Beobachtung Schritt 1 fehlt")
 assert(o[2] and o[2].n == 1)
@@ -69,6 +72,7 @@ CDB.selected = "SM_ARMORY"
 mock.fire("PLAYER_ENTERING_WORLD")
 assert(routeName():find("Waffenkammer"), "ohne Treffer bleibt die Auswahl")
 clickRoute("DROWNED_CITY")
+ForeverDungeonGuide_Next()
 CDB.selected = "RFD"
 mock.fire("PLAYER_ENTERING_WORLD")
 assert(routeName():find("Drowned"), "neuer Dungeon nicht angelernt: " .. routeName())

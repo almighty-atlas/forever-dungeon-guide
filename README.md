@@ -149,6 +149,11 @@ abdecken. Genau dort lohnt sich ein genauer Blick.
 Änderungen gelten für alle deine Charaktere. Der Fortschritt (aktueller Schritt) wird
 pro Charakter gespeichert.
 
+Gespeichert wird nur, was du geändert oder geprüft hast, jeweils am festen Schritt (Schritt-ID).
+Kommt eine neue Version des Addons mit verbesserten Routen, siehst du die Verbesserungen sofort;
+deine eigenen Prüfungen und Änderungen bleiben an ihren Schritten erhalten. Daten aus 0.2.x
+werden beim ersten Start automatisch umgestellt (die alte Fassung bleibt als Sicherung liegen).
+
 ## Anlernen und Daten sammeln
 
 Das Addon lernt mit, damit die Routen mit jedem Run besser werden. Alles bleibt in
@@ -156,13 +161,17 @@ deinen SavedVariables und verlässt das Spiel nur über den Export-Text, den du 
 kopierst. Charakter- und Accountnamen werden nicht gespeichert.
 
 - **Dungeon-Erkennung:** Wählst du im Dungeon von Hand die richtige Route (Klick auf den
-  Namen), merkt sich das Addon Instanz-ID, Zonenname, Karten-ID und Bereich. Beim nächsten
-  Mal wird der Dungeon bzw. Klosterflügel automatisch erkannt, auch die neuen
-  Forever-Dungeons mit deutschem Namen. Bei unklarem Flügel bewertet das Addon beim
-  Weiterlaufen neu, sobald ein bekannter Bereich auftaucht.
+  Namen) und schaltest darin weiter (oder drückst „Stimmt“), merkt sich das Addon Instanz-ID,
+  Zonenname, Karten-ID und Bereich. Beim nächsten Mal wird der Dungeon bzw. Klosterflügel
+  automatisch erkannt, auch die neuen Forever-Dungeons mit deutschem Namen. Nur eine andere
+  Route anzusehen lernt nichts. Es zählt die Mehrheit, ein einzelner Fehlklick kippt die
+  Erkennung also nicht. Ist sie trotzdem falsch: in der Übersicht „Erkennung vergessen“.
+  Bei unklarem Flügel bewertet das Addon beim Weiterlaufen neu, sobald ein bekannter Bereich auftaucht.
 - **Pro Schritt:** in welchem Bereich du „Weiter“ drückst, wie lange der Schritt dauert
   und welcher Boss-Encounter zu einem Boss-Schritt gehört.
-- **Runs:** wann ein Dungeon begonnen und beendet wurde und wie weit du gekommen bist.
+- **Runs:** wann ein Dungeon begonnen und beendet wurde und wie weit du gekommen bist. Tod,
+  Geisterlauf oder `/reload` unterbrechen den Run nur; erst ein anderer Dungeon oder mehr als
+  20 Minuten Pause schließen ihn ab.
 
 Die Datensammlung (Schritte und Runs) lässt sich in den Optionen abschalten. Das Anlernen
 der Erkennung bleibt aktiv, weil es für die Funktion gebraucht wird.

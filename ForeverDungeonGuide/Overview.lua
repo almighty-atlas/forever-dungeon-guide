@@ -22,13 +22,22 @@ local function build()
     close:SetPoint("TOPRIGHT", -2, -2)
     Wd.skin("close", close)
 
-    local restart = Wd.button(overview, "Von vorn", 90, function()
+    local restart = Wd.button(overview, "Von vorn", 80, function()
         ns.Restart(ns.Current())
         UI.Refresh()
     end)
     restart:SetPoint("TOPLEFT", 14, -32)
-    local post = Wd.button(overview, "Schritt in Gruppe posten", 180, function() ns.PostStep() end)
-    post:SetPoint("TOPLEFT", 110, -32)
+    local post = Wd.button(overview, "In Gruppe posten", 130, function() ns.PostStep() end)
+    post:SetPoint("TOPLEFT", 98, -32)
+    -- falsch angelernte Erkennung (z. B. falscher Klosterfluegel) zuruecksetzen
+    local forget = Wd.button(overview, "Erkennung vergessen", 140, function()
+        local r = ns.Current()
+        if r and ns.Data then
+            ns.Data.Forget(r)
+            if ns.Chat then ns.Chat("Angelernte Erkennung für " .. (r.short or r.name) .. " gelöscht.") end
+        end
+    end)
+    forget:SetPoint("TOPLEFT", 232, -32)
 
     -- Vorab-Hinweise der Route (Schluessel, Vorquests); Liste beginnt darunter
     overview.notes = Wd.text(overview, "GameFontHighlightSmall", W - 30, 0.95, 0.85, 0.55)

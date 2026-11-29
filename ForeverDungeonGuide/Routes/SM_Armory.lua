@@ -21,6 +21,7 @@ local _, ns = ...
 ns.Routes = ns.Routes or {}
 table.insert(ns.Routes, {
     id    = "SM_ARMORY",
+    version = 1,
     short = "Kloster: Waffenkammer",
     name  = "Scharlachrotes Kloster: Waffenkammer",
     level = "34-42",
@@ -32,6 +33,7 @@ table.insert(ns.Routes, {
     notes = "Tür ist verschlossen: Scharlachroter Schlüssel (Bibliothek) oder Schurke mit Schlossknacken 175.",
     steps = {
         {
+            id = 1,
             type = "move",
             text = "Im Klostergebäude die Treppe hoch bis ans Ende der Eingangshalle. Dort die RECHTE der zwei verschlossenen Türen.",
             hint = "Schlüssel aus der Bibliothek nötig (oder Schurke).",
@@ -39,6 +41,7 @@ table.insert(ns.Routes, {
             verified = false,
         },
         {
+            id = 2,
             type = "move",
             text = "Nach dem Portal durch die Eingangshalle (Grand Vestibule) geradeaus weiter.",
             subzone = "The Grand Vestibule",
@@ -46,12 +49,14 @@ table.insert(ns.Routes, {
             verified = false,
         },
         {
+            id = 3,
             type = "move",
             text = "Trainingsgelände: großer offener Hof mit Rekruten und Soldaten. Gruppen einzeln ziehen, Patrouillen vorbeilaufen lassen.",
             subzone = "Training Grounds",
             verified = false,
         },
         {
+            id = 4,
             type = "move",
             text = "Weiter in die Waffenkammer der Fußsoldaten: Hallen mit Soldaten, Kaplänen und Verteidigern. Eine Gruppe nach der anderen.",
             hint = "Kapläne schilden/heilen: unterbrechen und zuerst töten. Myrmidonen werden wütend und schlagen hart.",
@@ -59,12 +64,14 @@ table.insert(ns.Routes, {
             verified = false,
         },
         {
+            id = 5,
             type = "move",
             text = "Danach die Waffenkammer der Kreuzfahrer: gleiches Vorgehen, Caster zuerst.",
             subzone = "Crusader's Armory",
             verified = false,
         },
         {
+            id = 6,
             type = "move",
             text = "Weiter zur Halle der Champions (runder Saal am Ende). Vor dem Betreten Leben und Mana auffüllen lassen.",
             subzone = "Hall of Champions",
@@ -72,6 +79,7 @@ table.insert(ns.Routes, {
             verified = false,
         },
         {
+            id = 7,
             type = "boss",
             text = "Herod: in der Raummitte tanken.",
             boss = "Herod",
@@ -80,6 +88,7 @@ table.insert(ns.Routes, {
             verified = false,
         },
         {
+            id = 8,
             type = "quest",
             questID = 1048,
             faction = "Horde",
@@ -88,6 +97,7 @@ table.insert(ns.Routes, {
             verified = false,
         },
         {
+            id = 9,
             type = "quest",
             questID = 1053,
             faction = "Alliance",
@@ -96,12 +106,14 @@ table.insert(ns.Routes, {
             verified = false,
         },
         {
+            id = 10,
             type = "move",
             text = "Nach Herods Tod stürmt eine Welle Scharlachroter Rekruten aus Richtung Trainingsgelände herein. Im Saal bleiben, sammeln, mit Flächenschaden töten.",
             hint = "Die Rekruten sind schwach, aber zahlreich.",
             verified = false,
         },
         {
+            id = 11,
             type = "move",
             text = "Flügel geschafft. Weiter zur Kathedrale: zurück zum Ausgang, dort die andere verschlossene Tür.",
             verified = false,

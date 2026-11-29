@@ -168,6 +168,70 @@ local function addCounts(dst, src)
     end
 end
 
+-- Text fuer den Bericht: eine Zeile, UTF-8-sicher gekuerzt. Texte aus Exporten sind
+-- fremde Daten und werden nur angezeigt, nie ausgefuehrt.
+local function clip(s, n)
+    s = (tostring(s or "")):gsub("[\r\n]+", " ")
+    if #s <= n then return s end
+    local cut = n
+    while cut > 0 do
+        local b = s:byte(cut + 1)
+        if not b or b < 0x80 or b >= 0xC0 then break end
+        cut = cut - 1
+    end
+    return s:sub(1, cut) .. "…"
+end
+
+local function stepById(r, id)
+    for _, st in ipairs(r.steps) do if st.id == id then return st end end
+    return nil
+end
+
+-- Wie im Addon (Core.lua ns.EditsToOverlay): Vollkopie aus Export-Format 2 -> Auflage.
+-- Bis 0.2.x war _key = Position in der Routen-Datei = heutige Schritt-ID.
+local PATCH_FIELDS = { "type", "text", "hint", "questID", "verified", "optional", "boss", "faction" }
+local function editsToOverlay(r, e, locale)
+    local o = { baseVersion = e.baseVersion or 1, steps = {}, added = {} }
+    local seenIds, prevId = {}, 0
+    for _, st in ipairs(type(e.steps) == "table" and e.steps or {}) do
+        if type(st) == "table" then
+            local key = st._key
+            local base = type(key) == "number" and stepById(r, key) or nil
+            if base and not seenIds[key] then
+                seenIds[key] = true
+                local p = {}
+                for _, f in ipairs(PATCH_FIELDS) do
+                    if st[f] ~= base[f] then
+                        if st[f] == nil then p.cleared = p.cleared or {}; p.cleared[f] = true else p[f] = st[f] end
+                    end
+                end
+                if st.seenSubzone then p.seen = { [locale] = st.seenSubzone } end
+                if next(p) then o.steps[key] = p end
+                prevId = key
+            else
+                local id = type(key) == "string" and key or ("m" .. (#o.added + 1))
+                local copy = {}
+                for k, v in pairs(st) do if k ~= "_key" and k ~= "seenSubzone" then copy[k] = v end end
+                if st.seenSubzone then copy.seen = { [locale] = st.seenSubzone } end
+                o.added[#o.added + 1] = { id = id, after = prevId, step = copy }
+                prevId = id
+            end
+        end
+    end
+    for _, b in ipairs(r.steps) do
+        if not seenIds[b.id] then o.steps[b.id] = o.steps[b.id] or {}; o.steps[b.id].deleted = true end
+    end
+    return o
+end
+
+local function seenText(seen)
+    if type(seen) ~= "table" then return nil end
+    local parts = {}
+    for loc, name in pairs(seen) do parts[#parts + 1] = tostring(loc) .. ": " .. clip(name, 60) end
+    table.sort(parts)
+    return #parts > 0 and table.concat(parts, ", ") or nil
+end
+
 local function top(t, n)
     local list = {}
     for k, v in pairs(t or {}) do list[#list + 1] = { k = k, v = v } end
@@ -234,9 +298,24 @@ for _, file in ipairs(files) do
                         d.maxStep = math.max(d.maxStep, tonumber(run.maxStep) or 0)
                     end
                 end
-                for rid, e in pairs(data.edits or {}) do
-                    edits[rid] = edits[rid] or {}
-                    table.insert(edits[rid], { file = file, steps = e.steps or {}, base = e.baseVersion })
+                -- Aenderungen: Format 3 = Auflage pro Schritt-ID, Format 2 = Vollkopie (umrechnen)
+                local loc = tostring(data.locale)
+                if type(data.overlay) == "table" then
+                    for rid, o in pairs(data.overlay) do
+                        if type(o) == "table" then
+                            edits[rid] = edits[rid] or {}
+                            table.insert(edits[rid], { file = file, locale = loc, o = o, base = o.baseVersion })
+                        end
+                    end
+                end
+                if type(data.edits) == "table" then
+                    for rid, e in pairs(data.edits) do
+                        if routes[rid] and type(e) == "table" then
+                            edits[rid] = edits[rid] or {}
+                            table.insert(edits[rid], { file = file, locale = loc, o = editsToOverlay(routes[rid], e, loc),
+                                base = e.baseVersion, legacy = true })
+                        end
+                    end
                 end
             end
         end
@@ -341,7 +420,17 @@ for rid in pairs(routes) do ids[#ids + 1] = rid end
 for rid in pairs(learned) do if not routes[rid] then ids[#ids + 1] = rid end end
 table.sort(ids)
 
-local SHOW = { "type", "text", "hint", "questID", "boss", "optional" }
+local SHOW = { "type", "text", "hint", "questID", "boss", "optional", "faction" }
+
+-- Text eines eigenen (eingefuegten) Schritts aus irgendeinem Export
+local function addedLabel(E, id)
+    for _, ex in ipairs(E or {}) do
+        for _, a in ipairs(ex.o.added or {}) do
+            if a.id == id and type(a.step) == "table" then return "eigener Schritt: " .. clip(a.step.text, 50) end
+        end
+    end
+    return "eigener Schritt " .. tostring(id)
+end
 
 for _, rid in ipairs(ids) do
     local r = routes[rid]
@@ -372,8 +461,8 @@ for _, rid in ipairs(ids) do
             end)
             for _, k in ipairs(keys) do
                 local d = O[k]
-                local st = r.steps[tonumber(k) or -1]
-                local label = st and (st.text:sub(1, 50)) or ("neuer Schritt " .. tostring(k))
+                local st = stepById(r, tonumber(k) or k)
+                local label = st and clip(st.text, 50) or addedLabel(E, k)
                 local line = string.format("  - #%s %s: %dx", tostring(k), label, d.n)
                 if d.n > 0 and d.secs > 0 then line = line .. string.format(", Ø %d s", d.secs / d.n) end
                 if next(d.subzones) then line = line .. "; Bereich: " .. top(d.subzones, 2) end
@@ -384,32 +473,47 @@ for _, rid in ipairs(ids) do
         if E and r then
             w("- **Änderungen:**")
             for _, ex in ipairs(E) do
-                w("  - aus `" .. ex.file .. "` (Basis-Version " .. tostring(ex.base) .. "):")
-                local seen = {}
-                for pos, st in ipairs(ex.steps) do
-                    local key = st._key
-                    local orig = type(key) == "number" and r.steps[key] or nil
-                    if orig then
-                        seen[key] = true
-                        local diffs = {}
-                        for _, f in ipairs(SHOW) do
-                            if tostring(orig[f]) ~= tostring(st[f]) then
-                                diffs[#diffs + 1] = f .. ": \"" .. tostring(orig[f]) .. "\" -> \"" .. tostring(st[f]) .. "\""
+                local o = ex.o
+                local base = tonumber(ex.base) or 1
+                w("  - aus `" .. ex.file .. "` (" .. ex.locale .. ", Routen-Version " .. base
+                    .. (base ~= (r.version or 1) and (", JETZT " .. tostring(r.version) .. " – Schritte prüfen") or "")
+                    .. (ex.legacy and ", altes Format" or "") .. "):")
+                local patches = type(o.steps) == "table" and o.steps or {}
+                for _, orig in ipairs(r.steps) do
+                    local p = patches[orig.id]
+                    if type(p) == "table" then
+                        local key = "#" .. tostring(orig.id)
+                        if p.deleted then
+                            w("    - " .. key .. " GELÖSCHT: " .. clip(orig.text, 60))
+                        else
+                            local diffs = {}
+                            for _, f in ipairs(SHOW) do
+                                local new = p[f]
+                                if p.cleared and p.cleared[f] then new = nil end
+                                if (p[f] ~= nil or (p.cleared and p.cleared[f])) and tostring(orig[f]) ~= tostring(new) then
+                                    diffs[#diffs + 1] = f .. ": \"" .. clip(orig[f], 80) .. "\" -> \"" .. clip(new, 120) .. "\""
+                                end
+                            end
+                            local verified = p.verified
+                            if verified == nil then verified = orig.verified end
+                            local area = seenText(p.seen)
+                            if #diffs > 0 then
+                                w("    - " .. key .. " geändert (" .. (verified and "geprüft" or "ungeprüft") .. "): "
+                                    .. table.concat(diffs, "; ") .. (area and ("; Bereich " .. area) or ""))
+                            elseif verified and not orig.verified then
+                                w("    - " .. key .. " geprüft" .. (area and (", Bereich " .. area) or ""))
+                            elseif area then
+                                w("    - " .. key .. " Bereich " .. area)
                             end
                         end
-                        local status = st.verified and "geprüft" or "ungeprüft"
-                        if #diffs > 0 then
-                            w("    - #" .. key .. " geändert (" .. status .. "): " .. table.concat(diffs, "; "))
-                        elseif st.verified and not orig.verified then
-                            w("    - #" .. key .. " geprüft" .. (st.seenSubzone and (", Bereich: " .. st.seenSubzone) or ""))
-                        end
-                    else
-                        w("    - NEU an Position " .. pos .. ": [" .. tostring(st.type) .. "] " .. tostring(st.text)
-                            .. (st.questID and (" (Quest " .. st.questID .. ")") or ""))
                     end
                 end
-                for i = 1, #r.steps do
-                    if not seen[i] then w("    - #" .. i .. " GELÖSCHT: " .. r.steps[i].text:sub(1, 60)) end
+                for _, a in ipairs(type(o.added) == "table" and o.added or {}) do
+                    local st = type(a.step) == "table" and a.step or {}
+                    local area = seenText(st.seen)
+                    w("    - NEU nach #" .. tostring(a.after) .. " (" .. tostring(a.id) .. "): [" .. tostring(st.type) .. "] "
+                        .. clip(st.text, 160) .. (st.questID and (" (Quest " .. tostring(st.questID) .. ")") or "")
+                        .. (area and ("; Bereich " .. area) or "") .. (st.verified and "; geprüft" or ""))
                 end
             end
         end

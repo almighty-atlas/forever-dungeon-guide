@@ -3,8 +3,18 @@
 local dir = "ForeverDungeonGuide/Routes"
 local TYPES = { move = true, boss = true, quest = true }
 local FACTIONS = { Alliance = true, Horde = true }
-local KNOWN = { type = 1, text = 1, verified = 1, hint = 1, subzone = 1, boss = 1,
-    questID = 1, faction = 1, optional = 1, uncertain = 1, seenSubzone = 1 }
+local KNOWN = { id = 1, type = 1, text = 1, verified = 1, hint = 1, subzone = 1, boss = 1,
+    questID = 1, faction = 1, optional = 1, uncertain = 1, encounterID = 1 }
+
+-- subzone: Text (Name aus den Quellen) oder { deDE = "...", enUS = "..." }
+local function validSubzone(v)
+    if v == nil or (type(v) == "string" and v ~= "") then return true end
+    if type(v) ~= "table" then return false end
+    for k, name in pairs(v) do
+        if type(k) ~= "string" or not k:match("^%a%a%u%u$") or type(name) ~= "string" then return false end
+    end
+    return true
+end
 
 local errors = 0
 local function err(file, msg)
@@ -36,8 +46,19 @@ for _, file in ipairs(files) do
             if type(r.name) ~= "string" then err(file, "name fehlt") end
             if type(r.match) ~= "table" then err(file, "match fehlt") end
             if type(r.steps) ~= "table" or #r.steps == 0 then err(file, "steps fehlen") end
+            if type(r.version) ~= "number" or r.version < 1 then err(file, "version fehlt (Zahl >= 1)") end
+            local stepIds = {}
             for i, s in ipairs(r.steps or {}) do
                 local where = r.id .. " Schritt " .. i
+                -- feste Schritt-ID: ganze Zahl > 0, eindeutig, nie neu vergeben (siehe FORMAT.md)
+                if type(s.id) ~= "number" or s.id < 1 or s.id ~= math.floor(s.id) then
+                    err(file, where .. ": id fehlt (ganze Zahl > 0)")
+                elseif stepIds[s.id] then
+                    err(file, where .. ": id " .. s.id .. " doppelt")
+                end
+                stepIds[s.id or -i] = true
+                if not validSubzone(s.subzone) then err(file, where .. ": subzone ungueltig") end
+                if s.encounterID ~= nil and type(s.encounterID) ~= "number" then err(file, where .. ": encounterID keine Zahl") end
                 if not TYPES[s.type] then err(file, where .. ": ungueltiger type " .. tostring(s.type)) end
                 if type(s.text) ~= "string" or s.text == "" then err(file, where .. ": text fehlt") end
                 if s.verified ~= false and s.verified ~= true then err(file, where .. ": verified fehlt") end

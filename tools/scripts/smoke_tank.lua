@@ -56,7 +56,7 @@ assert(not shown(main.hint), "Weg-Tipp sollte im Kampf ausgeblendet sein")
 assert(shown(main.nextStep), "Vorschau auch im Kampf")
 mock.fire("PLAYER_REGEN_ENABLED")
 local thalnos = 9
-ForeverDungeonGuideCharDB.progress.SM_GRAVEYARD = thalnos
+ForeverDungeonGuideCharDB.progressId.SM_GRAVEYARD = thalnos
 main.next:Click(); main.prev:Click()
 assert(main.body:GetText():find("Thalnos"), main.body:GetText())
 mock.fire("PLAYER_REGEN_DISABLED")

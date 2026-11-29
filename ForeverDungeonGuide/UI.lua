@@ -899,7 +899,7 @@ function UI.Refresh()
         y = setLine(main.unsure, (not compact and s.uncertain and not s.verified) and ("Unsicher: " .. s.uncertain) or nil, y)
 
         local info = {}
-        local area = s.seenSubzone or s.subzone
+        local area = ns.AreaName(s)
         if area then info[#info + 1] = "Bereich: " .. area end
         if s.type == "quest" then
             info[#info + 1] = "Quest " .. ns.Str(s.questID)

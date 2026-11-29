@@ -14,5 +14,10 @@ lua5.1 tools/scripts/merge_exports.lua exports/*.txt > exports/bericht.md
 ```
 
 Der Bericht zeigt pro Dungeon, was erkannt und beobachtet wurde und welche Schritte
-geändert, geprüft, neu eingefügt oder gelöscht wurden. Daraus werden die Routen-Dateien
-aktualisiert.
+geändert, geprüft, neu eingefügt oder gelöscht wurden (über die feste Schritt-ID, auch wenn
+sich die Routen inzwischen geändert haben). Dazu kommen die Client-Fähigkeiten und, falls
+der Client es hat, das Dungeon-Journal mit allen Bossen und Encounter-IDs. Daraus werden die
+Routen-Dateien aktualisiert.
+
+Exportformate: ab 0.3.0 `format = 3` (Änderungen als Auflage pro Schritt-ID). Ältere Exporte
+mit `format = 2` werden weiter gelesen und umgerechnet.

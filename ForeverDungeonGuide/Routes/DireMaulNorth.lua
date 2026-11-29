@@ -12,15 +12,16 @@ local _, ns = ...
 ns.Routes = ns.Routes or {}
 table.insert(ns.Routes, {
     id    = "DM_NORTH",
+    version = 1,
     name  = "Düsterbruch: Nord",
     short = "Düsterbruch Nord",
     level = "56-60",
     match = { instanceID = 429, zoneNames = { "Düsterbruch", "Dire Maul" } },
     notes = "Gordok-Flügel. Tribut-Run: Wachen leben lassen, dafür gibt es eine bessere Truhe.",
     steps = {
-        { type = "move", text = "Nordeingang von Düsterbruch: Tür mit dem Halbmondschlüssel öffnen.", verified = false },
-        { type = "move", text = "Gordok-Oger: Sie droppen Gordok-Fesselschlüssel (für Gefangene).",
+        { id = 1, type = "move", text = "Nordeingang von Düsterbruch: Tür mit dem Halbmondschlüssel öffnen.", verified = false },
+        { id = 2, type = "move", text = "Gordok-Oger: Sie droppen Gordok-Fesselschlüssel (für Gefangene).",
           uncertain = "Weg und Zwischenbosse nicht beschrieben - im Spiel ergänzen.", verified = false },
-        { type = "boss", text = "König Gordok, Endboss. Für den Tribut-Run die anderen Wachen leben lassen.", boss = "König Gordok", verified = false },
+        { id = 3, type = "boss", text = "König Gordok, Endboss. Für den Tribut-Run die anderen Wachen leben lassen.", boss = "König Gordok", verified = false },
     },
 })

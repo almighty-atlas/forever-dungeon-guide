@@ -3,9 +3,10 @@
 
 local ADDON_NAME, ns = ...
 ns.Routes = ns.Routes or {}
-ns.VERSION = "0.2.2"
+ns.VERSION = "0.3.0"
 
 local DB, CDB -- account-weit / pro Charakter (SavedVariables)
+local SCHEMA -- aktuelle Schema-Nummer der SavedVariables (unten bei den Migrationen gesetzt)
 
 ---------------------------------------------------------------------------
 -- Hilfsfunktionen
@@ -195,31 +196,177 @@ function ns.GetRoute(id)
     return nil
 end
 
+function ns.Locale()
+    return ns.Str(ns.Call("GetLocale") or "?")
+end
+
+-- Eigene Aenderungen liegen als Auflage ueber den Schritten der Routen-Datei,
+-- verknuepft ueber die feste Schritt-ID. So kommen Verbesserungen der Routen-Dateien
+-- weiter an, und Pruefungen/Aenderungen bleiben am richtigen Schritt haengen.
+--   DB.overlay[routeId] = {
+--     baseVersion, changed,
+--     steps = { [schrittId] = { verified, seen = {[Sprache] = Bereich}, text, hint, type, questID,
+--                               cleared = {feld = true}, deleted, edited, v = Routen-Version } },
+--     added = { { id = "n...", after = schrittId oder 0, step = {...} }, ... },
+--   }
+local PATCH_FIELDS = { "type", "text", "hint", "questID", "verified", "optional", "boss", "faction" }
+ns.PATCH_FIELDS = PATCH_FIELDS
+
+local merged = {}
+
+local function invalidate(route)
+    if route then merged[route.id] = nil else merged = {} end
+end
+ns.InvalidateSteps = invalidate
+
+local function overlayOf(route, create)
+    local all = DB and DB.overlay
+    if not all or not route then return nil end
+    local o = all[route.id]
+    if not o and create then
+        o = { baseVersion = route.version or 1, steps = {}, added = {} }
+        all[route.id] = o
+    end
+    if o and create then o.changed = now() end
+    return o
+end
+
+local function applyPatch(base, p)
+    local st = deepcopy(base)
+    for k, v in pairs(p) do
+        if k == "cleared" then
+            for f in pairs(v) do st[f] = nil end
+        elseif k ~= "deleted" and k ~= "v" then
+            st[k] = deepcopy(v)
+        end
+    end
+    return st
+end
+
+local function build(route)
+    local o = overlayOf(route)
+    local all = {}
+    for _, base in ipairs(route.steps) do
+        local p = o and o.steps and o.steps[base.id]
+        local st = p and applyPatch(base, p) or deepcopy(base)
+        if p and p.deleted then st._deleted = true end
+        all[#all + 1] = st
+    end
+    for _, a in ipairs(o and o.added or {}) do
+        local st = deepcopy(a.step)
+        st.id, st.added = a.id, true
+        local at
+        if a.after == 0 then
+            at = 0
+        else
+            for k, x in ipairs(all) do if x.id == a.after then at = k end end
+        end
+        table.insert(all, (at or #all) + 1, st)
+    end
+    local list = {}
+    for _, st in ipairs(all) do if not st._deleted then list[#list + 1] = st end end
+    return list
+end
+
 function ns.GetSteps(route)
     if not route then return {} end
-    local e = DB and DB.edits[route.id]
-    if e and e.steps then return e.steps end
-    return route.steps
+    if not DB then return route.steps end
+    local list = merged[route.id]
+    if not list then
+        list = build(route)
+        merged[route.id] = list
+    end
+    return list
+end
+
+local function baseStep(route, id)
+    for _, b in ipairs(route.steps) do if b.id == id then return b end end
+    return nil
 end
 
 function ns.IsEdited(route)
-    return route and DB and DB.edits[route.id] ~= nil or false
-end
-
--- Vor der ersten Aenderung: Kopie der Schritte in die SavedVariables legen.
-local function editable(route)
-    local e = DB.edits[route.id]
-    if not e then
-        e = { steps = deepcopy(route.steps), baseVersion = route.version or 1 }
-        DB.edits[route.id] = e
-    end
-    e.changed = now()
-    return e.steps
+    local o = overlayOf(route)
+    return o ~= nil and (next(o.steps or {}) ~= nil or #(o.added or {}) > 0)
 end
 
 function ns.ResetEdits(route)
-    if route and DB then DB.edits[route.id] = nil end
+    if route and DB and DB.overlay then DB.overlay[route.id] = nil end
+    invalidate(route)
     ns.SetIndex(route, 1)
+end
+
+-- Alle bekannten Bereichsnamen eines Schritts (Datei: Text oder {deDE=..., enUS=...};
+-- beim Pruefen gesehen: seen[Sprache]).
+function ns.AreaNames(step)
+    local out = {}
+    local function add(v) if type(v) == "string" and v ~= "" then out[#out + 1] = v end end
+    if type(step.subzone) == "table" then for _, v in pairs(step.subzone) do add(v) end else add(step.subzone) end
+    if type(step.seen) == "table" then for _, v in pairs(step.seen) do add(v) end end
+    add(step.seenSubzone)
+    return out
+end
+
+-- Bereichsname fuer die Anzeige, moeglichst in der Sprache des Clients
+function ns.AreaName(step)
+    local loc = ns.Locale()
+    if type(step.seen) == "table" and step.seen[loc] then return step.seen[loc] end
+    if type(step.subzone) == "table" then
+        local v = step.subzone[loc] or step.subzone.enUS or select(2, next(step.subzone))
+        if v then return v end
+    elseif type(step.subzone) == "string" then
+        return step.subzone
+    end
+    if step.seenSubzone then return step.seenSubzone end
+    -- sonst irgendein gesehener Name (andere Sprache) statt gar keiner
+    return ns.AreaNames(step)[1]
+end
+
+-- Alte Vollkopie (SavedVariables bis 0.2.x, Export-Format 2) in eine Auflage umrechnen.
+-- Bis 0.2.x war _key = Position in der Routen-Datei = heutige Schritt-ID.
+function ns.EditsToOverlay(route, e, locale)
+    local o = { baseVersion = e.baseVersion or 1, changed = e.changed, steps = {}, added = {}, migrated = true }
+    local seenIds, prevId = {}, 0
+    for _, st in ipairs(e.steps or {}) do
+        local key = st._key
+        local base = type(key) == "number" and baseStep(route, key) or nil
+        if base and not seenIds[key] then
+            seenIds[key] = true
+            local p = {}
+            for _, f in ipairs(PATCH_FIELDS) do
+                if st[f] ~= base[f] then
+                    if st[f] == nil then
+                        p.cleared = p.cleared or {}
+                        p.cleared[f] = true
+                    else
+                        p[f] = st[f]
+                    end
+                end
+            end
+            if st.seenSubzone then p.seen = { [locale] = st.seenSubzone } end
+            if st.edited then p.edited = true end
+            if next(p) then
+                p.v = o.baseVersion
+                o.steps[key] = p
+            end
+            prevId = key
+        else
+            local id = type(key) == "string" and key or ("m" .. (#o.added + 1))
+            local copy = {}
+            for k, v in pairs(st) do
+                if k ~= "_key" and k ~= "seenSubzone" and k ~= "id" then copy[k] = deepcopy(v) end
+            end
+            if st.seenSubzone then copy.seen = { [locale] = st.seenSubzone } end
+            o.added[#o.added + 1] = { id = id, after = prevId, step = copy }
+            prevId = id
+        end
+    end
+    for _, b in ipairs(route.steps) do
+        if not seenIds[b.id] then
+            o.steps[b.id] = o.steps[b.id] or {}
+            o.steps[b.id].deleted = true
+        end
+    end
+    return o
 end
 
 ---------------------------------------------------------------------------
@@ -306,9 +453,20 @@ end
 -- Fortschritt (pro Charakter)
 ---------------------------------------------------------------------------
 
+-- Fortschritt wird ueber die Schritt-ID gemerkt (die Position ist nur ein Rueckfall),
+-- damit er nach Routen-Updates oder eigenen Einfuegungen beim richtigen Schritt bleibt.
 function ns.GetIndex(route)
     if not route or not CDB then return 1 end
     local steps = ns.GetSteps(route)
+    local id = CDB.progressId and CDB.progressId[route.id]
+    if id ~= nil then
+        for k, st in ipairs(steps) do
+            if st.id == id then
+                CDB.progress[route.id] = k
+                return k
+            end
+        end
+    end
     local i = CDB.progress[route.id] or 1
     if i < 1 then i = 1 end
     if i > #steps then i = #steps end
@@ -316,13 +474,19 @@ function ns.GetIndex(route)
 end
 
 function ns.SetIndex(route, i)
-    if route and CDB then CDB.progress[route.id] = i end
+    if route and CDB then
+        CDB.progress[route.id] = i
+        CDB.progressId = CDB.progressId or {}
+        local st = ns.GetSteps(route)[i]
+        CDB.progressId[route.id] = st and st.id or nil
+    end
 end
 
 -- Zentraler Schrittwechsel: sammelt Daten zum verlassenen Schritt.
 function ns.GoTo(route, i, reason)
     local old = ns.GetIndex(route)
     if i == old then return i end
+    ns.ConfirmPick(route)
     -- Datensammlung darf das Weiterschalten nie blockieren
     if ns.Data then ns.Safe("Datensammlung", ns.Data.OnStepLeave, route, old, i, reason) end
     ns.SetIndex(route, i)
@@ -372,52 +536,119 @@ end
 -- Bearbeiten
 ---------------------------------------------------------------------------
 
-function ns.MarkVerified(route, i)
-    local steps = editable(route)
-    local s = steps[i]
-    if not s then return end
-    s.verified = true
-    local sub = minimapZone()
-    if sub ~= "" then s.seenSubzone = sub end
-    if ns.Data then ns.Safe("Anlernen", ns.Data.Learn, route, 1) end
-    ns.Diag("geprueft " .. route.id .. " #" .. i .. " sub=" .. ns.Str(sub))
+-- Tabelle, in die Aenderungen an diesem Schritt geschrieben werden:
+-- fuer Schritte aus der Datei die Auflage, fuer selbst eingefuegte der Schritt selbst.
+local function patchFor(route, st)
+    local o = overlayOf(route, true)
+    if st.added then
+        for _, a in ipairs(o.added) do if a.id == st.id then return a.step end end
+        return nil
+    end
+    local p = o.steps[st.id]
+    if not p then
+        p = {}
+        o.steps[st.id] = p
+    end
+    p.v = route.version or 1
+    return p
 end
 
--- fields: type, text, hint, questID, verified
+function ns.MarkVerified(route, i)
+    local st = ns.GetSteps(route)[i]
+    if not st then return end
+    local p = patchFor(route, st)
+    if not p then return end
+    p.verified = true
+    local sub = minimapZone()
+    if sub ~= "" then
+        p.seen = p.seen or {}
+        p.seen[ns.Locale()] = sub
+    end
+    invalidate(route)
+    if ns.pendingPick and ns.pendingPick.route == route.id then
+        ns.ConfirmPick(route)
+    elseif ns.Data then
+        ns.Safe("Anlernen", ns.Data.Learn, route, 1)
+    end
+    ns.Diag("geprueft " .. route.id .. " #" .. ns.Str(st.id) .. " sub=" .. ns.Str(sub))
+end
+
+-- fields: type, text, hint, questID, verified ("" = Feld leeren)
 function ns.UpdateStep(route, i, fields)
-    local steps = editable(route)
-    local s = steps[i]
-    if not s then return end
+    local st = ns.GetSteps(route)[i]
+    if not st then return end
+    local p = patchFor(route, st)
+    if not p then return end
+    local base = (not st.added) and baseStep(route, st.id) or nil
+    local function set(k, v)
+        if st.added then
+            p[k] = v
+        elseif v == nil then
+            p[k] = nil
+            if base and base[k] ~= nil then
+                p.cleared = p.cleared or {}
+                p.cleared[k] = true
+            end
+        else
+            if p.cleared then p.cleared[k] = nil end
+            if base and base[k] == v then p[k] = nil else p[k] = v end
+        end
+    end
     for k, v in pairs(fields) do
         if v == "" then v = nil end
-        s[k] = v
+        set(k, v)
     end
-    if s.type ~= "quest" then s.questID = nil end
-    if s.verified == nil then s.verified = false end
-    s.edited = true
-    ns.Diag("geaendert " .. route.id .. " #" .. i)
+    local newType = fields.type or st.type
+    if newType ~= "quest" then set("questID", nil) end
+    if p.cleared and next(p.cleared) == nil then p.cleared = nil end
+    p.edited = true
+    invalidate(route)
+    ns.Diag("geaendert " .. route.id .. " #" .. ns.Str(st.id))
 end
 
+local insertCounter = 0
 function ns.InsertStep(route, after, fields)
-    local steps = editable(route)
-    local s = { type = "move", text = "", verified = false, edited = true, _key = "n" .. ns.Now() }
+    local steps = ns.GetSteps(route)
+    local o = overlayOf(route, true)
+    insertCounter = insertCounter + 1
+    local id = "n" .. ns.Now() .. "_" .. insertCounter
+    local st = { type = "move", text = "", verified = false, edited = true }
     for k, v in pairs(fields) do
-        if v ~= "" then s[k] = v end
+        if v ~= "" then st[k] = v end
     end
-    if s.type ~= "quest" then s.questID = nil end
-    local pos = math.min(after + 1, #steps + 1)
-    table.insert(steps, pos, s)
+    if st.type ~= "quest" then st.questID = nil end
+    local sub = minimapZone()
+    if sub ~= "" then st.seen = { [ns.Locale()] = sub } end
+    local anchor = steps[after] and steps[after].id or 0
+    o.added[#o.added + 1] = { id = id, after = anchor, step = st }
+    invalidate(route)
+    local pos = 1
+    for k, x in ipairs(ns.GetSteps(route)) do if x.id == id then pos = k end end
     ns.SetIndex(route, pos)
-    ns.Diag("eingefuegt " .. route.id .. " #" .. pos .. " sub=" .. ns.Str(minimapZone()))
+    ns.Diag("eingefuegt " .. route.id .. " " .. id .. " nach #" .. ns.Str(anchor) .. " sub=" .. ns.Str(sub))
     return pos
 end
 
 function ns.DeleteStep(route, i)
-    local steps = editable(route)
-    if #steps <= 1 or not steps[i] then return end
-    table.remove(steps, i)
-    if ns.GetIndex(route) > #steps then ns.SetIndex(route, #steps) end
-    ns.Diag("geloescht " .. route.id .. " #" .. i)
+    local steps = ns.GetSteps(route)
+    local st = steps[i]
+    if #steps <= 1 or not st then return end
+    local o = overlayOf(route, true)
+    if st.added then
+        for k, a in ipairs(o.added) do
+            if a.id == st.id then
+                table.remove(o.added, k)
+                for _, b in ipairs(o.added) do if b.after == a.id then b.after = a.after end end
+                break
+            end
+        end
+    else
+        patchFor(route, st).deleted = true
+    end
+    invalidate(route)
+    local n = #ns.GetSteps(route)
+    if (CDB and CDB.progress[route.id] or 1) > n then ns.SetIndex(route, n) end
+    ns.Diag("geloescht " .. route.id .. " #" .. ns.Str(st.id))
 end
 
 ---------------------------------------------------------------------------
@@ -427,64 +658,110 @@ end
 local function routeHasSubzone(route, sub)
     if not sub or sub == "" then return false end
     for _, st in ipairs(ns.GetSteps(route)) do
-        if st.subzone == sub or st.seenSubzone == sub then return true end
+        for _, name in ipairs(ns.AreaNames(st)) do
+            if name == sub then return true end
+        end
     end
     return false
 end
 
+-- Zaehler aus den angelernten Daten (0, wenn unbekannt oder nicht lesbar)
+local function learnedCount(L, cat, key)
+    local t = L and L[cat]
+    if type(t) ~= "table" or key == nil or ns.IsSecret(key) then return 0 end
+    local ok, v = pcall(function() return t[key] end)
+    return ok and tonumber(v) or 0
+end
+
 -- Gibt (route, mehrdeutig) zurueck oder nil.
--- Kandidaten: statische match-Daten ODER angelernte Daten. Danach Punkte:
--- Karten-ID +10, bekannter Bereich (Subzone) +4, zuletzt gewaehlt +1.
+-- Kandidaten: statische match-Daten ODER angelernte Daten. Danach Punkte nach Mehrheit:
+-- Karten-ID: meiste Stimmen +10, sonst +2; Bereich: meiste Stimmen +4, sonst +1;
+-- bekannter Bereich aus den Schritten +4; zuletzt gewaehlt +1.
+-- So setzt sich bei einem Fehlklick die richtige Route mit der Zeit durch.
 function ns.Detect(ctx)
     ctx = ctx or ns.Context()
     if not ctx.inInstance then return nil end
     local learned = DB and DB.data.learned or {}
 
-    local best, bestScore, tie = nil, -1, false
-    local count = 0
+    local cands = {}
     for _, r in ipairs(ns.Routes) do
         local m = r.match or {}
-        local L = learned[r.id] or {}
-        local isCandidate = (m.instanceID and m.instanceID == ctx.instanceID)
+        local L = learned[r.id]
+        local isCandidate = (m.instanceID and ns.Eq(m.instanceID, ctx.instanceID))
             or contains(m.zoneNames, ctx.zone) or contains(m.zoneNames, ctx.name)
-            or (L.instanceIDs and ctx.instanceID and L.instanceIDs[ctx.instanceID])
-            or (L.zones and ctx.zone and L.zones[ctx.zone])
+            or learnedCount(L, "instanceIDs", ctx.instanceID) > 0
+            or learnedCount(L, "zones", ctx.zone) > 0
         if isCandidate then
-            count = count + 1
-            local score = 0
-            if ctx.mapID and (contains(m.mapIDs, ctx.mapID) or (L.mapIDs and L.mapIDs[ctx.mapID])) then
-                score = score + 10
-            end
-            if ctx.sub ~= "" and ((L.subzones and L.subzones[ctx.sub]) or routeHasSubzone(r, ctx.sub)) then
-                score = score + 4
-            end
-            if CDB and CDB.selected == r.id then score = score + 1 end
-            if score > bestScore then
-                best, bestScore, tie = r, score, false
-            elseif score == bestScore then
-                tie = true
-            end
+            local mapN = learnedCount(L, "mapIDs", ctx.mapID)
+            if ctx.mapID and contains(m.mapIDs, ctx.mapID) then mapN = mapN + 5 end
+            cands[#cands + 1] = { r = r, map = mapN, sub = learnedCount(L, "subzones", ctx.sub) }
         end
     end
-    if not best then return nil end
-    local ambiguous = count > 1 and (tie or bestScore < 4)
+    if #cands == 0 then return nil end
+    local maxMap, maxSub = 0, 0
+    for _, c in ipairs(cands) do
+        if c.map > maxMap then maxMap = c.map end
+        if c.sub > maxSub then maxSub = c.sub end
+    end
+
+    local best, bestScore, tie = nil, -1, false
+    for _, c in ipairs(cands) do
+        local score = 0
+        if c.map > 0 then score = score + (c.map == maxMap and 10 or 2) end
+        if c.sub > 0 then
+            score = score + (c.sub == maxSub and 4 or 1)
+        elseif ctx.sub ~= "" and routeHasSubzone(c.r, ctx.sub) then
+            score = score + 4
+        end
+        if CDB and CDB.selected == c.r.id then score = score + 1 end
+        if score > bestScore then
+            best, bestScore, tie = c.r, score, false
+        elseif score == bestScore then
+            tie = true
+        end
+    end
+    local ambiguous = #cands > 1 and (tie or bestScore < 4)
     return best, ambiguous
 end
 
--- manual = true: vom Spieler gewaehlt -> im Dungeon anlernen
+-- manual = true: vom Spieler aus der Liste gewaehlt. Gelernt wird erst, wenn man in
+-- dieser Route wirklich weiterschaltet oder "Stimmt" drueckt (ns.ConfirmPick) - blosses
+-- Nachlesen einer anderen Route lernt also nichts. War die Erkennung eindeutig fuer
+-- einen anderen Dungeon, wird gar nicht gelernt.
 function ns.Select(id, manual)
-    if CDB then CDB.selected = id end
     local r = ns.GetRoute(id)
-    if r then ns.FixIndex(r) end
     if r and manual and ns.Call("IsInInstance") then
+        local det, amb = ns.Detect()
+        local weight = 0
+        if not det or amb then
+            weight = 3
+        elseif det.id == id then
+            weight = 1
+        end
+        if weight > 0 then
+            ns.pendingPick = { route = id, weight = weight, key = ns.InstanceKey() }
+        else
+            ns.pendingPick = nil
+            ns.Diag("nur angesehen: " .. id .. " (erkannt: " .. det.id .. ")")
+        end
         ns.manualPick = true
         ns.ambiguous = false
-        if ns.Data then
-            ns.Safe("Anlernen", ns.Data.Learn, r, 3)
-            ns.Safe("Run", ns.Data.RunStart, r, "gewaehlt")
-        end
     end
+    if CDB then CDB.selected = id end
+    if r then ns.FixIndex(r) end
     return r
+end
+
+-- Wird beim Benutzen einer Route aufgerufen: offene Auswahl jetzt anlernen.
+function ns.ConfirmPick(route)
+    local pick = ns.pendingPick
+    if not pick or not route or pick.route ~= route.id or pick.key ~= ns.InstanceKey() then return end
+    ns.pendingPick = nil
+    if ns.Data then
+        ns.Safe("Anlernen", ns.Data.Learn, route, pick.weight)
+        ns.Safe("Run", ns.Data.RunStart, route, "gewaehlt")
+    end
+    ns.Diag("angelernt: " .. route.id .. " (Gewicht " .. pick.weight .. ")")
 end
 
 function ns.Current()
@@ -494,20 +771,6 @@ end
 ---------------------------------------------------------------------------
 -- Export (kopierbarer Text: Lua-Datensatz, wird mit tools/scripts/merge_exports.lua ausgewertet)
 ---------------------------------------------------------------------------
-
-local FIELD_ORDER = { "type", "questID", "faction", "text", "hint", "subzone", "seenSubzone",
-    "boss", "optional", "uncertain", "verified", "edited", "_key" }
-
-local function serializeStep(s, indent)
-    local parts = {}
-    for _, k in ipairs(FIELD_ORDER) do
-        local v = s[k]
-        if v ~= nil then
-            parts[#parts + 1] = k .. " = " .. ns.Data.Literal(v)
-        end
-    end
-    return indent .. "{ " .. table.concat(parts, ", ") .. " },"
-end
 
 function ns.BuildExport()
     local D = ns.Data
@@ -521,20 +784,13 @@ function ns.BuildExport()
     out[#out + 1] = "-- ForeverDungeonGuide Export " .. now() .. " (Addon " .. ns.VERSION .. ")"
     out[#out + 1] = "-- Bitte unverändert weitergeben. Enthält keine Namen von Charakteren oder Accounts."
     out[#out + 1] = "return {"
-    out[#out + 1] = "  format = 2, addon = " .. D.Literal(ns.VERSION) .. ", build = " .. D.Literal(ns.Str(build))
+    out[#out + 1] = "  format = 3, addon = " .. D.Literal(ns.VERSION) .. ", build = " .. D.Literal(ns.Str(build))
         .. ", interface = " .. D.Literal(tonumber(iface) or ns.Str(iface))
         .. ", locale = " .. D.Literal(ns.Str(ns.Call("GetLocale"))) .. ", created = " .. D.Literal(now()) .. ","
-    out[#out + 1] = "  edits = {"
-    for _, r in ipairs(ns.Routes) do
-        local e = DB.edits[r.id]
-        if e then
-            out[#out + 1] = "    " .. r.id .. " = { baseVersion = " .. D.Literal(e.baseVersion or 1)
-                .. ", changed = " .. D.Literal(e.changed or "?") .. ", steps = {"
-            for _, st in ipairs(e.steps) do out[#out + 1] = serializeStep(st, "      ") end
-            out[#out + 1] = "    } },"
-        end
-    end
-    out[#out + 1] = "  },"
+    local versions = {}
+    for _, r in ipairs(ns.Routes) do versions[r.id] = r.version or 1 end
+    out[#out + 1] = "  routes = " .. D.Literal(versions, "  ") .. ","
+    out[#out + 1] = "  overlay = " .. D.Literal(DB.overlay or {}, "  ") .. ","
     out[#out + 1] = "  learned = " .. D.Literal(DB.data.learned, "  ") .. ","
     out[#out + 1] = "  obs = " .. D.Literal(DB.data.obs, "  ") .. ","
     out[#out + 1] = "  runs = " .. D.Literal(DB.data.runs, "  ") .. ","
@@ -574,6 +830,45 @@ local function defaults(t, d)
     return t
 end
 
+---------------------------------------------------------------------------
+-- Migration der SavedVariables (Schema-Nummer in DB.schema)
+---------------------------------------------------------------------------
+
+SCHEMA = 2
+
+-- Jede Stufe hebt genau eine Schema-Nummer an und laesst alte Daten als Sicherung liegen.
+local MIGRATIONS = {
+    -- 1 -> 2: Vollkopien (DB.edits) werden zur Auflage pro Schritt-ID (DB.overlay).
+    [1] = function()
+        local loc = ns.Locale()
+        local n = 0
+        for rid, e in pairs(DB.edits or {}) do
+            local r = ns.GetRoute(rid)
+            if r and type(e) == "table" and type(e.steps) == "table" then
+                DB.overlay[rid] = ns.EditsToOverlay(r, e, loc)
+                n = n + 1
+            end
+        end
+        if DB.edits and next(DB.edits) then DB.legacyEdits = DB.edits end
+        DB.edits = nil
+        ns.Diag("Migration 1->2: " .. n .. " geaenderte Route(n) in Auflagen umgerechnet")
+    end,
+}
+
+function ns.Migrate()
+    DB.schema = DB.schema or 1
+    while DB.schema < SCHEMA do
+        local step = MIGRATIONS[DB.schema]
+        if step then
+            local ok, err = pcall(step)
+            if not ok then
+                ns.Error("Migration " .. DB.schema, err)
+                return
+            end
+        end
+        DB.schema = DB.schema + 1
+    end
+end
 local frame = CreateFrame("Frame")
 local lastContext
 
@@ -590,7 +885,9 @@ local function onEnterArea()
         CDB.closedIn = nil
         ns.manualPick = false
         ns.ambiguous = false
-        if ns.Data then ns.Safe("Run", ns.Data.RunEnd) end
+        ns.pendingPick = nil
+        -- Tod/Ruhestein: Run nur unterbrechen; geht es bald weiter, bleibt es derselbe Run
+        if ns.Data then ns.Safe("Run", ns.Data.RunPause) end
         if ns.Caps then ns.Safe("Faehigkeiten", ns.Caps.Snapshot, true) end
         if ns.UI then ns.UI.Refresh() end
         return
@@ -602,10 +899,9 @@ local function onEnterArea()
         local last = CDB.lastVisit[route.id] or 0
         local fresh = (ns.Now() - last) > RESUME_GAP
         CDB.lastVisit[route.id] = ns.Now()
-        if fresh then
-            if ns.Data then ns.Safe("Run", ns.Data.RunStart, route, "betreten") end
-            if ns.GetIndex(route) > 1 and ns.UI then ns.UI.AskResume(route) end
-        end
+        -- RunStart setzt einen unterbrochenen Run desselben Dungeons fort
+        if ns.Data then ns.Safe("Run", ns.Data.RunStart, route, "betreten") end
+        if fresh and ns.GetIndex(route) > 1 and ns.UI then ns.UI.AskResume(route) end
         -- selbst geschlossen? Dann in dieser Instanz nicht wieder aufdraengen
         if ns.UI and CDB.closedIn ~= ns.InstanceKey(ctx) then ns.UI.Show() end
     else
@@ -621,9 +917,10 @@ local handlers = {}
 
 function handlers.ADDON_LOADED(name)
     if name ~= ADDON_NAME then return end
+    local fresh = ForeverDungeonGuideDB == nil
     ForeverDungeonGuideDB = defaults(ForeverDungeonGuideDB or {}, {
         settings = { showAllQuests = false, checkMode = true },
-        edits = {},
+        overlay = {},
         diag = {},
         data = {},
     })
@@ -642,15 +939,26 @@ function handlers.ADDON_LOADED(name)
     })
     defaults(DB, { data = {} })
     defaults(DB.data, { learned = {}, obs = {}, runs = {} })
-    defaults(CDB, { lastVisit = {} })
-    -- stabile Schritt-Kennungen: Position in der Routen-Datei (fuer die Datensammlung)
+    defaults(CDB, { lastVisit = {}, progressId = {} })
+    defaults(DB, { overlay = {} })
+    -- feste Schritt-IDs stehen in den Routen-Dateien; fehlt eine, Position als Notloesung
     for _, r in ipairs(ns.Routes) do
-        for i, st in ipairs(r.steps) do st._key = st._key or i end
-        local e = DB.edits[r.id]
-        if e and e.steps then
-            for i, st in ipairs(e.steps) do st._key = st._key or ("e" .. i) end
+        for i, st in ipairs(r.steps) do
+            if st.id == nil then
+                st.id = i
+                ns.Diag("Route " .. r.id .. ": Schritt " .. i .. " ohne id")
+            end
         end
     end
+    -- SavedVariables-Schema: 1 = bis 0.2.x (Vollkopie in DB.edits), 2 = Auflage pro Schritt-ID
+    if fresh then DB.schema = SCHEMA end
+    ns.Migrate()
+    invalidate()
+    -- Fortschritt aus alten Daten (nur Position) einmalig an die Schritt-ID binden
+    for _, r in ipairs(ns.Routes) do
+        if CDB.progress[r.id] and CDB.progressId[r.id] == nil then ns.SetIndex(r, ns.GetIndex(r)) end
+    end
+    if ns.Data then ns.Safe("Run", ns.Data.RestoreRun) end
     ns.activeTheme = DB.settings.theme -- Design gilt fuer die ganze Sitzung
     -- nach /reload mitten im Kampf stimmt der Kampfstatus sonst bis zum naechsten Event nicht
     ns.inCombat = (ns.Call("InCombatLockdown") or ns.Call("UnitAffectingCombat", "player")) and true or false

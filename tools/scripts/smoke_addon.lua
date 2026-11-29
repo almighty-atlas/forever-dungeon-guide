@@ -3,7 +3,8 @@ package.path = "tools/scripts/?.lua;" .. package.path
 local mock = require("wowmock")
 local state = { quests = { [1048] = true } }
 mock.install(state)
-mock.loadToc("ForeverDungeonGuide", "ForeverDungeonGuide.toc", "ForeverDungeonGuide")
+GetLocale = function() return "deDE" end
+local ns = mock.loadToc("ForeverDungeonGuide", "ForeverDungeonGuide.toc", "ForeverDungeonGuide")
 mock.fire("ADDON_LOADED", "ForeverDungeonGuide")
 mock.fire("PLAYER_ENTERING_WORLD")
 
@@ -41,8 +42,12 @@ opt.cbQuests:SetChecked(false); opt.cbQuests:GetScript("OnClick")(opt.cbQuests)
 
 -- Stimmt -> geprueft + weiter
 main.ok:Click()
-local steps = ForeverDungeonGuideDB.edits.SM_ARMORY.steps
-assert(steps[1].verified == true and steps[1].seenSubzone == "Waffenkammer")
+local armory = ns.GetRoute("SM_ARMORY")
+local function steps() return ns.GetSteps(armory) end
+assert(steps()[1].verified == true and steps()[1].seen.deDE == "Waffenkammer")
+-- gespeichert wird nur die Auflage, nicht die ganze Route
+local ov = ForeverDungeonGuideDB.overlay.SM_ARMORY
+assert(ov.steps[1].verified == true and ov.steps[2] == nil and armory.steps[1].verified == false)
 assert(status():find("Schritt 2 von"))
 
 -- Aendern
@@ -53,7 +58,8 @@ ed.textBox.edit:SetText("  Treppe hoch, oben links durch die Tür  ")
 ed.hintBox.edit:SetText("")
 -- Speichern-Button ist der erste Button mit Text "Speichern"
 for _, f in ipairs(mock.frames) do if rawget(f, "text") == "Speichern" then f:Click() end end
-assert(steps[2].text == "Treppe hoch, oben links durch die Tür", steps[2].text)
+assert(steps()[2].text == "Treppe hoch, oben links durch die Tür", steps()[2].text)
+assert(ov.steps[2].text == "Treppe hoch, oben links durch die Tür" and ov.steps[2].cleared == nil)
 assert(not ed:IsShown())
 
 -- Neu einfuegen (Quest ohne ID -> Fehler, dann mit ID)
@@ -64,18 +70,20 @@ for _, f in ipairs(mock.frames) do if rawget(f, "text") == "Speichern" then f:Cl
 assert(ed:IsShown() and ed.error:GetText():find("Quest%-ID"))
 ed.questBox:SetText("1048")
 for _, f in ipairs(mock.frames) do if rawget(f, "text") == "Speichern" then f:Click() end end
-assert(steps[3].type == "quest" and steps[3].questID == 1048 and steps[3].verified == true)
+assert(steps()[3].type == "quest" and steps()[3].questID == 1048 and steps()[3].verified == true)
+assert(#ov.added == 1 and ov.added[1].after == 2 and steps()[4].id == 3, "neuer Schritt nach Schritt 2 erwartet")
 print("nach Einfuegen:", status(), "|", body())
 
 -- Loeschen (Popup abfangen und bestaetigen)
 local popup
 StaticPopup_Show = function(which, a1, a2, data) popup = { which = which, data = data } end
-local before = #steps
+local before = #steps()
 main.del:Click()
 assert(popup and popup.which == "FDG_DELETE_STEP", "Loeschen-Popup erwartet")
 StaticPopupDialogs["FDG_DELETE_STEP"].OnAccept(nil, popup.data)
-print("nach Loeschen:", #steps, "vorher", before)
-assert(#steps == before - 1)
+print("nach Loeschen:", #steps(), "vorher", before)
+assert(#steps() == before - 1)
+assert(#ov.added == 0, "geloeschter eigener Schritt sollte aus der Auflage verschwinden")
 
 -- Route wechseln
 main.routeBtn:Click()
@@ -90,15 +98,18 @@ assert(exp:find("SM_ARMORY = {") and exp:find("Treppe hoch") and exp:find("Diagn
 local chunk, err = loadstring(exp)
 assert(chunk, "Export muss gueltiges Lua sein: " .. tostring(err))
 local data = chunk()
-assert(data.format == 2 and data.edits.SM_ARMORY.steps[2].text:find("Treppe hoch"))
+assert(data.format == 3 and data.overlay.SM_ARMORY.steps[2].text:find("Treppe hoch") and data.routes.SM_ARMORY == 1)
 print(exp:sub(1, 400))
 
 -- Pruefmodus aus -> Buttons weg
 opt.cbCheck:SetChecked(false); opt.cbCheck:GetScript("OnClick")(opt.cbCheck)
 assert(not main.ok:IsShown())
 
--- Zuruecksetzen
+-- Zuruecksetzen (wirkt auf die aktuelle Route -> zurueck zur Waffenkammer)
+main.routeBtn:Click()
+for _, f in ipairs(mock.frames) do if rawget(f, "route") and f.route.id == "SM_ARMORY" then f:Click() end end
 StaticPopupDialogs["FDG_RESET_ROUTE"].OnAccept()
+assert(ForeverDungeonGuideDB.overlay.SM_ARMORY == nil and steps()[1].verified == false)
 
 for _, l in ipairs(ForeverDungeonGuideDB.diag) do assert(not l:find("FEHLER"), l) end
 print("SMOKE OK")

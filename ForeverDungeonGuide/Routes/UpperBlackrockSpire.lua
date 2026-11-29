@@ -14,19 +14,20 @@ local _, ns = ...
 ns.Routes = ns.Routes or {}
 table.insert(ns.Routes, {
     id    = "UBRS",
+    version = 1,
     name  = "Obere Schwarzfelsspitze",
     short = "Schwarzfelsspitze oben",
     level = "58-60",
     match = { instanceID = 229, zoneNames = { "Schwarzfelsspitze", "Obere Schwarzfelsspitze", "Blackrock Spire", "Upper Blackrock Spire" } },
     notes = "Ein Gruppenmitglied braucht das Siegel des Aufstiegs (3 Edelsteine aus der Unteren Spitze, geschmiedet bei Emberstrife in den Düstermarschen).",
     steps = {
-        { type = "move", text = "In der Unteren Spitze zur großen oberen Tür: Wer das Siegel hat, öffnet sie.", uncertain = "Lage der Tür aus Classic-Wissen.", verified = false },
-        { type = "boss", text = "Pyroguard Emberseer: Feuerschaden stoppen (Event mit den Orb-Wächtern).", boss = "Pyroguard Emberseer", verified = false },
-        { type = "boss", text = "Solakar Flamewreath (optional): Ereignis in der Brutstätte.", boss = "Solakar Flamewreath", optional = true, verified = false },
-        { type = "boss", text = "Goraluk Anvilcrack und Jed Runewatcher (beide optional).", boss = "Goraluk & Jed", optional = true, verified = false },
-        { type = "boss", text = "Arena: erst Gyth, dann Kriegshäuptling Rend Schwarzfaust. Durchhalten!", boss = "Rend Schwarzfaust", verified = false },
-        { type = "boss", text = "Die Bestie.", boss = "Die Bestie", verified = false },
-        { type = "boss", text = "General Drakkisath, Endboss.", boss = "General Drakkisath", verified = false },
-        { type = "boss", text = "Lord Valthalak (nur per Quest beschworen).", boss = "Lord Valthalak", optional = true, verified = false },
+        { id = 1, type = "move", text = "In der Unteren Spitze zur großen oberen Tür: Wer das Siegel hat, öffnet sie.", uncertain = "Lage der Tür aus Classic-Wissen.", verified = false },
+        { id = 2, type = "boss", text = "Pyroguard Emberseer: Feuerschaden stoppen (Event mit den Orb-Wächtern).", boss = "Pyroguard Emberseer", verified = false },
+        { id = 3, type = "boss", text = "Solakar Flamewreath (optional): Ereignis in der Brutstätte.", boss = "Solakar Flamewreath", optional = true, verified = false },
+        { id = 4, type = "boss", text = "Goraluk Anvilcrack und Jed Runewatcher (beide optional).", boss = "Goraluk & Jed", optional = true, verified = false },
+        { id = 5, type = "boss", text = "Arena: erst Gyth, dann Kriegshäuptling Rend Schwarzfaust. Durchhalten!", boss = "Rend Schwarzfaust", verified = false },
+        { id = 6, type = "boss", text = "Die Bestie.", boss = "Die Bestie", verified = false },
+        { id = 7, type = "boss", text = "General Drakkisath, Endboss.", boss = "General Drakkisath", verified = false },
+        { id = 8, type = "boss", text = "Lord Valthalak (nur per Quest beschworen).", boss = "Lord Valthalak", optional = true, verified = false },
     },
 })

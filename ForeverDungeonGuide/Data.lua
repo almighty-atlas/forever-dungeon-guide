@@ -51,6 +51,13 @@ function D.Learn(route, weight)
     inc(sub(L, "zones"), ctx.zone, weight)
     inc(sub(L, "mapIDs"), ctx.mapID, weight)
     inc(sub(L, "subzones"), ctx.sub, weight)
+    return { instanceID = ctx.instanceID, zone = ctx.zone, mapID = ctx.mapID, sub = ctx.sub }
+end
+
+-- Alles Gelernte zu einer Route vergessen (Knopf in der Uebersicht)
+function D.Forget(route)
+    local data = db()
+    if data and route then data.learned[route.id] = nil end
 end
 
 ---------------------------------------------------------------------------
@@ -62,7 +69,7 @@ local function stepObs(route, step, index)
     local o = sub(data.obs, route.id)
     o.v = route.version or 1
     local steps = sub(o, "steps")
-    return sub(steps, step._key or ("i" .. index))
+    return sub(steps, step.id or ("i" .. index))
 end
 
 -- Wird bei jedem Schrittwechsel aufgerufen (ns.GoTo).
@@ -95,7 +102,11 @@ function D.OnStepLeave(route, old, new, reason)
 
     -- Run-Fortschritt
     local run = ns.currentRun
-    if run and run.route == route.id and new > (run.maxStep or 0) then run.maxStep = new end
+    if run and run.route == route.id then
+        if new > (run.maxStep or 0) then run.maxStep = new end
+        run.moved = true
+        run.last = now
+    end
 end
 
 ---------------------------------------------------------------------------
@@ -124,7 +135,7 @@ local function findBossStep(route, id, name)
                 match = true
             end
             if not match and sid and st.encounterID and tostring(st.encounterID) == sid then match = true end
-            local so = o[st._key or ("i" .. i)]
+            local so = o[st.id or ("i" .. i)]
             if not match and sid and so and so.encounters then
                 for k in pairs(so.encounters) do
                     if string.match(k, "^([^:]*)") == sid then match = true end
@@ -172,22 +183,35 @@ end
 -- Runs
 ---------------------------------------------------------------------------
 
+-- Ein Run bleibt offen, solange man nicht laenger als RUN_GAP weg ist (Tod, Geisterlauf,
+-- /reload). run.left = Zeitpunkt des Verlassens, run.last = letzte Aktivitaet.
+local function idleSince(run, now)
+    return now - (run.left or run.last or run.start or now)
+end
+
 function D.RunStart(route, reason)
     local data = db()
     if not data or not route or not collecting() then return end
     local now = ns.Now()
     local run = ns.currentRun
-    if run and run.route == route.id and not run.finish and now - run.start < RUN_GAP and reason ~= "neu" then
-        return
+    if run and not run.finish then
+        if run.route == route.id and reason ~= "neu" and idleSince(run, now) < RUN_GAP then
+            run.left, run.last = nil, now   -- weiter im selben Run
+            return
+        end
+        -- Fluegel kurz nach dem Betreten von Hand korrigiert: denselben Run umschreiben
+        if reason == "gewaehlt" and run.reason == "betreten" and now - run.start < 600 then
+            run.route, run.maxStep, run.last, run.left = route.id, ns.GetIndex(route), now, nil
+            return
+        end
+        -- "Von vorn" gleich nach dem Betreten: den noch leeren Run weiterverwenden
+        if reason == "neu" and run.route == route.id and not run.moved and now - run.start < 120 then
+            run.start, run.reason, run.maxStep, run.last = now, "neu", ns.GetIndex(route), now
+            return
+        end
+        run.finish = run.left or now
     end
-    -- Flügel kurz nach dem Betreten von Hand korrigiert: denselben Run umschreiben
-    if run and not run.finish and reason == "gewaehlt" and run.reason == "betreten" and now - run.start < 600 then
-        run.route = route.id
-        run.maxStep = ns.GetIndex(route)
-        return
-    end
-    if run and not run.finish then run.finish = now end
-    run = { route = route.id, start = now, reason = reason, maxStep = ns.GetIndex(route),
+    run = { route = route.id, start = now, last = now, reason = reason, maxStep = ns.GetIndex(route),
         locale = ns.Str(ns.Call("GetLocale")) }
     data.runs[#data.runs + 1] = run
     while #data.runs > MAX_RUNS do table.remove(data.runs, 1) end
@@ -195,10 +219,29 @@ function D.RunStart(route, reason)
     ns.stepEnteredAt = now
 end
 
+-- Instanz verlassen: Run nur unterbrechen
+function D.RunPause()
+    local run = ns.currentRun
+    if run and not run.finish and not run.left then run.left = ns.Now() end
+end
+
 function D.RunEnd()
     local run = ns.currentRun
-    if run and not run.finish then run.finish = ns.Now() end
+    if run and not run.finish then run.finish = run.left or ns.Now() end
     ns.currentRun = nil
+end
+
+-- Nach /reload: offenen Run wieder aufnehmen oder sauber abschliessen
+function D.RestoreRun()
+    local data = db()
+    local run = data and data.runs[#data.runs]
+    if type(run) ~= "table" or run.finish then return end
+    local now = ns.Now()
+    if idleSince(run, now) < RUN_GAP then
+        ns.currentRun = run
+    else
+        run.finish = run.left or run.last or run.start
+    end
 end
 
 ---------------------------------------------------------------------------

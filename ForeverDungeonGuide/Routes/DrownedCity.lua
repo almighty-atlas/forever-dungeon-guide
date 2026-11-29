@@ -18,6 +18,7 @@ local _, ns = ...
 ns.Routes = ns.Routes or {}
 table.insert(ns.Routes, {
     id    = "DROWNED_CITY",
+    version = 1,
     name  = "The Drowned City",
     level = "35-40",
     match = {
@@ -28,6 +29,7 @@ table.insert(ns.Routes, {
     notes = "Grobe Richtung laut einem Guide: hoch, links, unter Wasser, rechts, dann nach hinten.",
     steps = {
         {
+            id = 1,
             type = "move",
             text = "Eingang unter Wasser vor der Westküste des Schlingendorntals: Höhle westlich des Vile Reef (ca. 21.4, 27.8). Beide Fraktionen nutzen dasselbe Portal.",
             hint = "Lange Schwimmstrecke - Wasseratmung hilft.",
@@ -35,12 +37,14 @@ table.insert(ns.Routes, {
             verified = false,
         },
         {
+            id = 2,
             type = "move",
             text = "Ankunft in der östlichen Höhle. Nach Westen zum Hügel mit dem ersten Boss.",
             subzone = "Sunken Hollow",
             verified = false,
         },
         {
+            id = 3,
             type = "boss",
             text = "Zul'Alai auf dem Hügel.",
             boss = "Zul'Alai",
@@ -48,12 +52,14 @@ table.insert(ns.Routes, {
             verified = false,
         },
         {
+            id = 4,
             type = "move",
             text = "Dem Laufsteg an der Ostseite des überfluteten Schreins ganz nach Süden folgen, bis in die Tiefen Archive.",
             subzone = "Deep Archives",
             verified = false,
         },
         {
+            id = 5,
             type = "boss",
             text = "Var'Taka in den Tiefen Archiven.",
             boss = "Var'Taka",
@@ -61,11 +67,13 @@ table.insert(ns.Routes, {
             verified = false,
         },
         {
+            id = 6,
             type = "move",
             text = "Die leuchtende Perle anklicken: Sie schwächt die Barriere und öffnet den Weg.",
             verified = false,
         },
         {
+            id = 7,
             type = "boss",
             text = "Optional: Im gefluteten Raum nahe Var'Taka alle 'Undying Offerings' töten, dann erscheint der Primeval Elemental.",
             boss = "Primeval Elemental",
@@ -75,6 +83,7 @@ table.insert(ns.Routes, {
             verified = false,
         },
         {
+            id = 8,
             type = "boss",
             text = "Captain Dreadrise, Anführer der Saltseer-Piraten.",
             boss = "Captain Dreadrise",
@@ -83,11 +92,13 @@ table.insert(ns.Routes, {
             verified = false,
         },
         {
+            id = 9,
             type = "move",
             text = "Wieder die leuchtende Perle anklicken. Damit öffnet sich der Weg in die untere Stadt.",
             verified = false,
         },
         {
+            id = 10,
             type = "boss",
             text = "Deathless Marrow in der unteren Stadt.",
             boss = "Deathless Marrow",
@@ -96,6 +107,7 @@ table.insert(ns.Routes, {
             verified = false,
         },
         {
+            id = 11,
             type = "boss",
             text = "Min'loth die Schlange, Endboss.",
             boss = "Min'loth the Serpent",

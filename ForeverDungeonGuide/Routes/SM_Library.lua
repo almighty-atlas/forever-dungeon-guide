@@ -20,6 +20,7 @@ local _, ns = ...
 ns.Routes = ns.Routes or {}
 table.insert(ns.Routes, {
     id    = "SM_LIBRARY",
+    version = 1,
     short = "Kloster: Bibliothek",
     name  = "Scharlachrotes Kloster: Bibliothek",
     level = "33-41",
@@ -31,6 +32,7 @@ table.insert(ns.Routes, {
     notes = "Kein Schlüssel nötig. Hier liegt der Scharlachrote Schlüssel für Waffenkammer und Kathedrale.",
     steps = {
         {
+            id = 1,
             type = "move",
             text = "Im Klostergebäude die Treppe hoch bis ans Ende der Eingangshalle. Das offene Portal RECHTS nehmen.",
             hint = "Kein Schlüssel nötig.",
@@ -38,12 +40,14 @@ table.insert(ns.Routes, {
             verified = false,
         },
         {
+            id = 2,
             type = "move",
             text = "Den Gängen folgen bis zum Kreuzgang der Jäger, wo Loksey mit seinen Hunden steht.",
             subzone = "Huntsman's Cloister",
             verified = false,
         },
         {
+            id = 3,
             type = "boss",
             text = "Hundemeister Loksey mit seinen Hunden.",
             boss = "Hundemeister Loksey",
@@ -52,6 +56,7 @@ table.insert(ns.Routes, {
             verified = false,
         },
         {
+            id = 4,
             type = "quest",
             questID = 1048,
             faction = "Horde",
@@ -59,6 +64,7 @@ table.insert(ns.Routes, {
             verified = false,
         },
         {
+            id = 5,
             type = "quest",
             questID = 1053,
             faction = "Alliance",
@@ -67,6 +73,7 @@ table.insert(ns.Routes, {
             verified = false,
         },
         {
+            id = 6,
             type = "move",
             text = "Hinter Loksey weiter Richtung Doan: rechts in den Gang der Galerie mit den 4 Archivar-Büsten.",
             subzone = "Gallery of Treasures",
@@ -74,6 +81,7 @@ table.insert(ns.Routes, {
             verified = false,
         },
         {
+            id = 7,
             type = "quest",
             questID = 1050,
             faction = "Alliance",
@@ -82,12 +90,14 @@ table.insert(ns.Routes, {
             verified = false,
         },
         {
+            id = 8,
             type = "move",
             text = "Weiter in den letzten langen Raum, der zu Doan führt.",
             subzone = "Athenaeum",
             verified = false,
         },
         {
+            id = 9,
             type = "quest",
             questID = 1049,
             faction = "Horde",
@@ -96,11 +106,13 @@ table.insert(ns.Routes, {
             verified = false,
         },
         {
+            id = 10,
             type = "move",
             text = "Vor Doans Tür stehen zwei Mönche: diese zuerst töten.",
             verified = false,
         },
         {
+            id = 11,
             type = "boss",
             text = "Arkanist Doan: in der Raummitte halten.",
             boss = "Arkanist Doan",
@@ -109,12 +121,14 @@ table.insert(ns.Routes, {
             verified = false,
         },
         {
+            id = 12,
             type = "move",
             text = "Scharlachroter Schlüssel: in der Truhe hinter Doan (Doan's Strongbox). Jeder sollte ihn nehmen.",
             hint = "Öffnet Waffenkammer und Kathedrale.",
             verified = false,
         },
         {
+            id = 13,
             type = "move",
             text = "Flügel geschafft. Weiter zur Waffenkammer: zurück in die Eingangshalle, verschlossene Tür rechts.",
             verified = false,

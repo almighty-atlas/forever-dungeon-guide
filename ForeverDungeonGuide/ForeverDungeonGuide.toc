@@ -2,7 +2,7 @@
 ## Title: Forever Dungeon Guide
 ## Notes: Schritt-fuer-Schritt-Wegbeschreibungen fuer Dungeons. /fdg
 ## Author: forever-dungeon-guide
-## Version: 0.2.2
+## Version: 0.3.0
 ## SavedVariables: ForeverDungeonGuideDB
 ## SavedVariablesPerCharacter: ForeverDungeonGuideCharDB
 ## OptionalDeps: EllesmereUI

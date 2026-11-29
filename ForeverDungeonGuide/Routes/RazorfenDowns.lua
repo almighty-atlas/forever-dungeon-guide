@@ -20,33 +20,38 @@ local _, ns = ...
 ns.Routes = ns.Routes or {}
 table.insert(ns.Routes, {
     id    = "RFD",
+    version = 1,
     name  = "Hügel der Klingenhauer",
     level = "37-46",
     match = {
         instanceID = 129,   -- Classic-Wert, per Probe prüfen
         mapIDs     = nil,   -- TODO aus /fdgprobe
-        zoneNames  = { "Hügel der Klingenhauer", "Hügel der Klingenhauer", "Razorfen Downs" },
+        zoneNames  = { "Hügel der Klingenhauer", "Razorfen Downs" },
     },
     notes = "Für das Belnistrasz-Event muss JEDES Gruppenmitglied vorher 'Scourge of the Downs' abgeschlossen haben.",
     steps = {
         {
+            id = 1,
             type = "move",
             text = "Nach dem Portal dem Tunnel Richtung Osten folgen.",
             verified = false,
         },
         {
+            id = 2,
             type = "move",
             text = "Erste Gabelung: LINKS halten, am leuchtenden Eber-Götzen vorbei.",
             hint = "Rechts geht es direkt zur Dornenspirale - kürzer, aber dort warten die schwersten Gruppen.",
             verified = false,
         },
         {
+            id = 3,
             type = "move",
             text = "Weiter zur Kammer des Rufers mit dem großen Gong. Raum vorher komplett leeren.",
             subzone = "The Caller's Chamber",
             verified = false,
         },
         {
+            id = 4,
             type = "boss",
             text = "Tuten'kash (optional): Gong anschlagen. 1. Mal: 8 Grabunholde (Tomb Fiends), 2. Mal: 4 Grabhäscher (Tomb Reavers), 3. Mal: Tuten'kash.",
             boss = "Tuten'kash",
@@ -55,6 +60,7 @@ table.insert(ns.Routes, {
             verified = false,
         },
         {
+            id = 5,
             type = "move",
             text = "Weiter nach Osten zum Knochenhaufen: Gruppen tanzender Skelette.",
             hint = "Die letzte Skelettgruppe zieht Mordresh mit - vorher voll regenerieren.",
@@ -62,6 +68,7 @@ table.insert(ns.Routes, {
             verified = false,
         },
         {
+            id = 6,
             type = "boss",
             text = "Mordresh Feuerauge auf dem Knochenhaufen ganz im Osten.",
             boss = "Mordresh Feuerauge",
@@ -69,6 +76,7 @@ table.insert(ns.Routes, {
             verified = false,
         },
         {
+            id = 7,
             type = "move",
             text = "Belnistrasz ansprechen (Zellen nahe Mordresh). Zuerst 'Scourge of the Downs' annehmen und abgeben.",
             hint = "Ohne diese Vorquest startet 'Extinguishing the Idol' nicht.",
@@ -76,6 +84,7 @@ table.insert(ns.Routes, {
             verified = false,
         },
         {
+            id = 8,
             type = "quest",
             questID = 3525,
             text = "Extinguishing the Idol: Belnistrasz zum Eber-Götzen begleiten und während des Rituals beschützen. Am Ende das Kohlenbecken anklicken.",
@@ -84,6 +93,7 @@ table.insert(ns.Routes, {
             verified = false,
         },
         {
+            id = 9,
             type = "boss",
             text = "Plaguemaw the Rotting: letzte Welle des Belnistrasz-Events.",
             boss = "Plaguemaw the Rotting",
@@ -91,12 +101,14 @@ table.insert(ns.Routes, {
             verified = false,
         },
         {
+            id = 10,
             type = "move",
             text = "Zurück nach Westen zum Anfang der Dornenspirale.",
             subzone = "Spiral of Thorns",
             verified = false,
         },
         {
+            id = 11,
             type = "boss",
             text = "Ragglesnout (selten): steht manchmal auf dem unteren Ring der Spirale.",
             boss = "Ragglesnout",
@@ -104,6 +116,7 @@ table.insert(ns.Routes, {
             verified = false,
         },
         {
+            id = 12,
             type = "boss",
             text = "Vielfraß (Glutton) wartet auf dem Pfad der Spirale.",
             boss = "Vielfraß",
@@ -111,12 +124,14 @@ table.insert(ns.Routes, {
             verified = false,
         },
         {
+            id = 13,
             type = "move",
             text = "Der Spirale bis ans Ende folgen, zu Amnennar beim Zelt.",
             uncertain = "Quellen uneinig: 'oben auf dem Hügel' vs. 'Spirale hinunter zur Mitte'. Richtung im Spiel eintragen.",
             verified = false,
         },
         {
+            id = 14,
             type = "boss",
             text = "Amnennar der Kältebringer, Endboss.",
             boss = "Amnennar der Kältebringer",
@@ -124,6 +139,7 @@ table.insert(ns.Routes, {
             verified = false,
         },
         {
+            id = 15,
             type = "quest",
             questID = 3636,
             faction = "Alliance",
@@ -132,6 +148,7 @@ table.insert(ns.Routes, {
             verified = false,
         },
         {
+            id = 16,
             type = "quest",
             questID = 3341,
             faction = "Horde",

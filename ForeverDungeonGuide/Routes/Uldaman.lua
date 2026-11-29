@@ -19,6 +19,7 @@ local _, ns = ...
 ns.Routes = ns.Routes or {}
 table.insert(ns.Routes, {
     id    = "ULDAMAN",
+    version = 1,
     name  = "Uldaman",
     level = "42-52",
     match = {
@@ -29,6 +30,7 @@ table.insert(ns.Routes, {
     notes = "Erster Run über den Vordereingang. Der Hintereingang (Dustwind Gulch) überspringt die frühen Quests und Ironaya.",
     steps = {
         {
+            id = 1,
             type = "move",
             text = "Vordereingang: Ausgrabungsstätte im Norden der Ödlande, nahe der Straße nach Loch Modan (ca. 42.6, 10.8).",
             hint = "Die Tunnel vor dem Portal sind voller Elite-Troggs: nur als Gruppe reingehen.",
@@ -36,12 +38,14 @@ table.insert(ns.Routes, {
             verified = false,
         },
         {
+            id = 2,
             type = "move",
             text = "Nach dem Portal den Grabungstunneln folgen. Sie teilen sich später in zwei Räume.",
             uncertain = "Quellen uneinig, ob zuerst Revelosh oder zuerst die Zwerge kommen.",
             verified = false,
         },
         {
+            id = 3,
             type = "boss",
             text = "Revelosh (Trogg mit zwei normalen Troggs) am Westtor der Halle der Hüter. Droppt den 'Shaft of Tsol'.",
             boss = "Revelosh",
@@ -49,6 +53,7 @@ table.insert(ns.Routes, {
             verified = false,
         },
         {
+            id = 4,
             type = "boss",
             text = "Die verlorenen Zwerge (Baelog, Eric, Olaf) im Seitenraum von 'Dig Two' bei einer Truhe.",
             boss = "Die verlorenen Zwerge",
@@ -56,11 +61,13 @@ table.insert(ns.Routes, {
             verified = false,
         },
         {
+            id = 5,
             type = "move",
             text = "Aus der Truhe der Zwerge das 'Gni'kiv Medallion' nehmen und mit dem 'Shaft of Tsol' zum 'Staff of Prehistoria' kombinieren.",
             verified = false,
         },
         {
+            id = 6,
             type = "boss",
             text = "Ironaya in der Kartenkammer: mit dem Staff of Prehistoria wecken.",
             boss = "Ironaya",
@@ -68,6 +75,7 @@ table.insert(ns.Routes, {
             verified = false,
         },
         {
+            id = 7,
             type = "boss",
             text = "Obsidian Sentinel.",
             boss = "Obsidian Sentinel",
@@ -75,6 +83,7 @@ table.insert(ns.Routes, {
             verified = false,
         },
         {
+            id = 8,
             type = "boss",
             text = "Ancient Stone Keeper.",
             boss = "Ancient Stone Keeper",
@@ -82,6 +91,7 @@ table.insert(ns.Routes, {
             verified = false,
         },
         {
+            id = 9,
             type = "boss",
             text = "Galgann Firehammer.",
             boss = "Galgann Firehammer",
@@ -89,6 +99,7 @@ table.insert(ns.Routes, {
             verified = false,
         },
         {
+            id = 10,
             type = "boss",
             text = "Grimlok.",
             boss = "Grimlok",
@@ -96,6 +107,7 @@ table.insert(ns.Routes, {
             verified = false,
         },
         {
+            id = 11,
             type = "boss",
             text = "Archaedas, Endboss, in seiner Arena.",
             boss = "Archaedas",
@@ -104,6 +116,7 @@ table.insert(ns.Routes, {
             verified = false,
         },
         {
+            id = 12,
             type = "move",
             text = "Optional: geheimer Raum hinter Archaedas' Arena mit den Platin-Scheiben (Quest 'The Platinum Discs').",
             optional = true,
