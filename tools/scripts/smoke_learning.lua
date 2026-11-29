@@ -56,10 +56,12 @@ CDB.lastVisit.SM_ARMORY = 0
 mock.fire("PLAYER_ENTERING_WORLD")
 assert(routeName():find("Waffenkammer"), "Erkennung per Angelerntem fehlgeschlagen: " .. routeName())
 assert(not main.ambig:IsShown(), "sollte eindeutig sein")
-local p = popups[#popups]
-assert(p and p.which == "FDG_RESUME", "Fortsetzen-Abfrage fehlt")
-StaticPopupDialogs["FDG_RESUME"].OnCancel(nil, p.data, "clicked")
+-- Abfrage steht jetzt im Fenster (kein Popup mehr)
+for _, p in ipairs(popups) do assert(p.which ~= "FDG_RESUME", "kein Popup mehr erwartet") end
+assert(main.resumeNo:IsShown() and main.resumeText:GetText():find("Schritt"), "Fortsetzen-Abfrage fehlt")
+main.resumeNo:Click()
 assert(CDB.progress.SM_ARMORY == 1, "Von vorn hat nicht zurückgesetzt")
+assert(not main.resumeNo:IsShown(), "Abfrage sollte nach Klick weg sein")
 
 -- 5) neuer Dungeon mit unbekanntem deutschen Namen: erst manuell, dann automatisch
 state.zone, state.instanceName, state.instanceID, state.subzone, state.mapID = "Die Ertrunkene Stadt", "Die Ertrunkene Stadt", 2001, "Höhle", 9001

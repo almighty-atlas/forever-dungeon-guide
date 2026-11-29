@@ -202,7 +202,8 @@ for _, file in ipairs(files) do
                 io.stderr:write("Kein gültiger Export (" .. tostring(data) .. "): " .. file .. "\n")
             else
                 meta[#meta + 1] = { file = file, addon = data.addon, locale = data.locale,
-                    interface = data.interface, created = data.created }
+                    interface = data.interface, created = data.created,
+                    caps = type(data.caps) == "table" and data.caps or nil }
                 for rid, L in pairs(data.learned or {}) do
                     local dst = learned[rid] or { instanceIDs = {}, zones = {}, mapIDs = {}, subzones = {}, exporters = 0 }
                     learned[rid] = dst
@@ -256,6 +257,83 @@ w("|---|---|---|---|---|")
 for _, m in ipairs(meta) do
     w(string.format("| %s | %s | %s | %s | %s |", m.file, tostring(m.addon), tostring(m.locale),
         tostring(m.interface), tostring(m.created)))
+end
+
+---------------------------------------------------------------------------
+-- Client-Faehigkeiten und Dungeon-Journal (aus dem Abschnitt "caps")
+---------------------------------------------------------------------------
+
+local function yn(v)
+    if v == true then return "ja" elseif v == false then return "nein" end
+    return tostring(v)
+end
+
+local function capsLine(label, c)
+    if type(c) ~= "table" then return end
+    local parts = { "Zone " .. tostring(c.zone) }
+    if c.sub and c.sub ~= "" then parts[#parts + 1] = "Bereich " .. tostring(c.sub) end
+    if c.instanceID then parts[#parts + 1] = "instanceID " .. tostring(c.instanceID) end
+    parts[#parts + 1] = "Karte " .. tostring(c.mapID) .. (c.mapType and (" (Typ " .. tostring(c.mapType) .. ")") or "")
+    parts[#parts + 1] = "Position " .. yn(c.position) .. ", UnitPosition " .. yn(c.unitPosition)
+    if c.floors then
+        local f = {}
+        for _, fl in ipairs(c.floors) do f[#f + 1] = tostring(fl.name) .. "=" .. tostring(fl.mapID) end
+        parts[#parts + 1] = "Etagen: " .. table.concat(f, ", ")
+    end
+    if c.journalInstance then parts[#parts + 1] = "Journal-Instanz " .. tostring(c.journalInstance) end
+    if c.encountersOnMap then parts[#parts + 1] = "Bosse auf Karte " .. tostring(c.encountersOnMap) end
+    if c.entrances then parts[#parts + 1] = "Eingänge: " .. (#c.entrances > 0 and table.concat(c.entrances, ", ") or "keine") end
+    if c.waypointAllowed ~= nil then parts[#parts + 1] = "Wegpunkt erlaubt " .. yn(c.waypointAllowed) end
+    parts[#parts + 1] = "Chat-Sperre " .. yn(c.chatLockdown) .. ", Fraktion " .. tostring(c.faction)
+    w("- **" .. label .. "** (" .. tostring(c.at) .. "): " .. table.concat(parts, "; "))
+    local missing, broken = {}, {}
+    for api, ok in pairs(c.apis or {}) do if ok ~= true then missing[#missing + 1] = api end end
+    for t, res in pairs(c.templates or {}) do if res ~= "ok" then broken[#broken + 1] = t .. " (" .. tostring(res) .. ")" end end
+    table.sort(missing); table.sort(broken)
+    w("  - fehlende APIs: " .. (#missing > 0 and table.concat(missing, ", ") or "keine"))
+    w("  - Templates mit Fehler: " .. (#broken > 0 and table.concat(broken, "; ") or "keine"))
+end
+
+local anyCaps = false
+for _, m in ipairs(meta) do if m.caps then anyCaps = true end end
+if anyCaps then
+    w()
+    w("## Client-Fähigkeiten")
+    for _, m in ipairs(meta) do
+        local c = m.caps
+        if c then
+            w()
+            w("### " .. m.file .. " (" .. tostring(c.locale or m.locale) .. ", Build " .. tostring(c.build) .. ")")
+            local ev = c.events or {}
+            w("- Ereignisse: ENCOUNTER_START " .. tostring(ev.ENCOUNTER_START or 0) .. ", ENCOUNTER_END "
+                .. tostring(ev.ENCOUNTER_END or 0) .. ", BOSS_KILL " .. tostring(ev.BOSS_KILL or 0))
+            capsLine("draußen", c.draussen)
+            capsLine("in der Instanz", c.instanz)
+            if type(c.journal) == "table" then
+                w("- Dungeon-Journal: " .. (c.journal.vorhanden and (#(c.journal.instances or {}) .. " Instanzen") or "nicht vorhanden"))
+            end
+        end
+    end
+    -- Journal-Inhalt einmal pro Sprache auflisten
+    local seen = {}
+    for _, m in ipairs(meta) do
+        local j = m.caps and m.caps.journal
+        local loc = tostring(m.caps and m.caps.locale or m.locale)
+        if type(j) == "table" and j.vorhanden and not seen[loc] and #(j.instances or {}) > 0 then
+            seen[loc] = true
+            w()
+            w("## Dungeon-Journal (" .. loc .. ", aus `" .. m.file .. "`)")
+            for _, inst in ipairs(j.instances) do
+                local encs = {}
+                for _, e in ipairs(inst.encounters or {}) do
+                    encs[#encs + 1] = tostring(e.name) .. " (" .. tostring(e.encounterID) .. ")"
+                end
+                w("- " .. tostring(inst.name) .. (inst.raid and " [Schlachtzug]" or "")
+                    .. " – instanceID " .. tostring(inst.instanceID) .. ", Karte " .. tostring(inst.areaMapID)
+                    .. ", Journal " .. tostring(inst.id) .. ": " .. (#encs > 0 and table.concat(encs, ", ") or "keine Bosse"))
+            end
+        end
+    end
 end
 
 local ids = {}

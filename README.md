@@ -73,7 +73,8 @@ find "$WOW/_forever_/WTF" -name "ForeverDungeonGuide.lua" -exec cat {} \;
 ## Benutzung
 
 Das Fenster geht im Dungeon von selbst auf. Sonst öffnest du es über das
-**Minimap-Symbol** (Karte) oder mit `/fdg`.
+**Minimap-Symbol** (Karte) oder mit `/fdg`. Weitere Befehle: `/fdg liste` (Schrittübersicht),
+`/fdg optionen`, `/fdg export`.
 
 - **Minimap-Symbol:** Linksklick öffnet oder schließt das Fenster, Rechtsklick öffnet
   die Optionen. Mit gedrückter linker Maustaste verschiebst du das Symbol am Rand.
@@ -85,11 +86,17 @@ Das Fenster geht im Dungeon von selbst auf. Sonst öffnest du es über das
   Klick auf eine Zeile springt zu diesem Schritt. Dort gibt es auch „Von vorn“ und
   „Schritt in Gruppe posten“.
 - **Weitermachen oder von vorn:** Betrittst du einen Dungeon nach mehr als 20 Minuten
-  wieder, fragt das Addon, ob du beim letzten Schritt weitermachen oder neu anfangen willst.
+  wieder, steht oben im Fenster „Letztes Mal warst du bei Schritt …“ mit den Knöpfen
+  „Weitermachen“ und „Von vorn“. Schaltest du einfach weiter, verschwindet die Frage.
 - **Boss-Hinweis:** Nach einem Bosskill erscheint „Boss besiegt: …“. Stehst du auf dem
   Boss-Schritt, leuchtet „Weiter“ auf. Stehst du woanders, gibt es „Springen“. Weitergeschaltet
   wird nie automatisch.
 - **Im Kampf** zeigt das Fenster nur die Anweisung (abschaltbar).
+- **Schritt in Gruppe posten:** Während eines Bosskampfs sperrt das Spiel Chatnachrichten
+  von Addons. Dann zeigt das Addon den Schritt nur dir an, statt eine Fehlermeldung des
+  Spiels auszulösen.
+- **Fehler:** Geht im Addon etwas schief, steht einmal eine rote Zeile im Chat
+  („ForeverDungeonGuide Fehler (…)“). Bitte die Zeile mit zurückmelden; Details stehen im Export.
 
 ### Tastenbelegung
 
@@ -125,7 +132,7 @@ Solange in den Optionen der **Prüfmodus** an ist, gibt es eine zweite Knopfreih
 | **Ändern** | Text, Tipp, Typ (Weg/Boss/Quest) und Quest-ID bearbeiten |
 | **+ Neu** | Neuen Schritt hinter dem aktuellen einfügen |
 | **Löschen** | Schritt entfernen (mit Rückfrage) |
-| **Export** | Alle deine Änderungen plus die gesammelten Daten als Text. Mit Strg+A und Strg+C kopieren und als Datei unter `exports/` ablegen (siehe unten). |
+| **Export** | Alle deine Änderungen plus die gesammelten Daten als Text, dazu ein Fähigkeiten-Check des Clients (welche APIs es gibt, Karte, Etagen, Dungeon-Journal). Mit Strg+A und Strg+C kopieren und als Datei unter `exports/` ablegen (siehe unten). |
 
 Gelbe „Unsicher“-Zeilen zeigen, wo sich die Quellen widersprechen oder nur Classic
 abdecken. Genau dort lohnt sich ein genauer Blick.

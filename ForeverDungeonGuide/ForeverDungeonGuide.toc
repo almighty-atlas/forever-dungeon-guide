@@ -2,14 +2,16 @@
 ## Title: Forever Dungeon Guide
 ## Notes: Schritt-fuer-Schritt-Wegbeschreibungen fuer Dungeons. /fdg
 ## Author: forever-dungeon-guide
-## Version: 0.2.0
+## Version: 0.2.1
 ## SavedVariables: ForeverDungeonGuideDB
 ## SavedVariablesPerCharacter: ForeverDungeonGuideCharDB
 ## OptionalDeps: EllesmereUI
 ## AddonCompartmentFunc: ForeverDungeonGuide_OnCompartmentClick
+## IconTexture: Interface\Icons\INV_Misc_Map_01
 
 Core.lua
 Data.lua
+Caps.lua
 Routes\HallOfThanes.lua
 Routes\RagefireChasm.lua
 Routes\RuinsOfLordaeron.lua

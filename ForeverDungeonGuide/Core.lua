@@ -3,7 +3,7 @@
 
 local ADDON_NAME, ns = ...
 ns.Routes = ns.Routes or {}
-ns.VERSION = "0.2.0"
+ns.VERSION = "0.2.1"
 
 local DB, CDB -- account-weit / pro Charakter (SavedVariables)
 
@@ -25,22 +25,87 @@ local function packn(...)
 end
 
 -- Ruft eine Client-API sicher auf. Gibt nil zurueck, wenn sie fehlt oder fehlschlaegt.
+-- Der erste Fehler pro API landet im Diagnose-Log (sonst verschwindet er spurlos).
+local apiFailed = {}
 function ns.Call(path, ...)
     local fn = resolve(path)
     if type(fn) ~= "function" then return nil end
     local res = packn(pcall(fn, ...))
-    if not res[1] then return nil end
+    if not res[1] then
+        if not apiFailed[path] then
+            apiFailed[path] = true
+            if ns.Diag then ns.Diag("API-Fehler " .. path .. ": " .. ns.Str(res[2])) end
+        end
+        return nil
+    end
     return unpack(res, 2, res.n)
+end
+
+-- "secret value" neuerer Clients? Solche Werte darf Addon-Code weder vergleichen
+-- noch als Tabellenschluessel nutzen (Lua-Fehler).
+function ns.IsSecret(v)
+    if type(issecretvalue) ~= "function" then return false end
+    local ok, secret = pcall(issecretvalue, v)
+    return ok and secret == true
+end
+
+-- Vergleich, der bei geheimen Werten nicht abbricht (dann: ungleich).
+function ns.Eq(a, b)
+    local ok, eq = pcall(function() return a == b end)
+    return ok and eq == true
 end
 
 -- Wert sicher als Text (auch "secret values" neuerer Clients).
 function ns.Str(v)
-    if type(issecretvalue) == "function" then
-        local ok, secret = pcall(issecretvalue, v)
-        if ok and secret then return "<secret>" end
-    end
+    if ns.IsSecret(v) then return "<secret>" end
     local ok, s = pcall(tostring, v)
     return ok and s or "?"
+end
+
+-- Kuerzt auf maxBytes, ohne ein UTF-8-Zeichen (Umlaut) zu zerschneiden.
+function ns.Utf8Trunc(s, maxBytes)
+    s = s or ""
+    if #s <= maxBytes then return s end
+    local cut = maxBytes - 3
+    while cut > 0 do
+        local b = string.byte(s, cut + 1)
+        if not b or b < 0x80 or b >= 0xC0 then break end
+        cut = cut - 1
+    end
+    return string.sub(s, 1, cut) .. "..."
+end
+
+---------------------------------------------------------------------------
+-- Fehlerbehandlung: Fehler landen im Diagnose-Log UND einmal im Chat
+---------------------------------------------------------------------------
+
+local shownErrors, shownCount = {}, 0
+local MAX_SHOWN = 8
+
+function ns.Error(where, err)
+    local msg = ns.Str(err)
+    if ns.Diag then ns.Diag("FEHLER " .. where .. ": " .. msg) end
+    local key = where .. "|" .. msg
+    if shownErrors[key] or shownCount >= MAX_SHOWN then return end
+    shownErrors[key] = true
+    shownCount = shownCount + 1
+    if DEFAULT_CHAT_FRAME then
+        DEFAULT_CHAT_FRAME:AddMessage("|cffff5555ForeverDungeonGuide Fehler (" .. where .. "):|r " .. msg)
+        if shownCount == MAX_SHOWN then
+            DEFAULT_CHAT_FRAME:AddMessage("|cffff5555ForeverDungeonGuide:|r weitere Fehler stehen nur noch im Export.")
+        end
+    end
+end
+
+-- Fuehrt fn geschuetzt aus; Fehler werden gemeldet, der Aufrufer laeuft weiter.
+function ns.Safe(where, fn, ...)
+    if type(fn) ~= "function" then return nil end
+    local res = packn(pcall(fn, ...))
+    if not res[1] then
+        ns.Error(where, res[2])
+        return nil
+    end
+    return unpack(res, 2, res.n)
 end
 
 function ns.Now() return ns.Call("time") or 0 end
@@ -232,7 +297,8 @@ end
 function ns.GoTo(route, i, reason)
     local old = ns.GetIndex(route)
     if i == old then return i end
-    if ns.Data then ns.Data.OnStepLeave(route, old, i, reason) end
+    -- Datensammlung darf das Weiterschalten nie blockieren
+    if ns.Data then ns.Safe("Datensammlung", ns.Data.OnStepLeave, route, old, i, reason) end
     ns.SetIndex(route, i)
     ns.bossHint = nil
     if CDB then CDB.lastVisit[route.id] = ns.Now() end
@@ -259,7 +325,7 @@ function ns.Restart(route)
         if ns.IsVisible(steps[i]) then ns.SetIndex(route, i); break end
     end
     ns.bossHint = nil
-    if ns.Data then ns.Data.RunStart(route, "neu") end
+    if ns.Data then ns.Safe("Run", ns.Data.RunStart, route, "neu") end
 end
 
 -- Falls der aktuelle Schritt ausgeblendet ist: zum naechsten sichtbaren springen.
@@ -287,7 +353,7 @@ function ns.MarkVerified(route, i)
     s.verified = true
     local sub = minimapZone()
     if sub ~= "" then s.seenSubzone = sub end
-    if ns.Data then ns.Data.Learn(route, 1) end
+    if ns.Data then ns.Safe("Anlernen", ns.Data.Learn, route, 1) end
     ns.Diag("geprueft " .. route.id .. " #" .. i .. " sub=" .. ns.Str(sub))
 end
 
@@ -388,8 +454,8 @@ function ns.Select(id, manual)
         ns.manualPick = true
         ns.ambiguous = false
         if ns.Data then
-            ns.Data.Learn(r, 3)
-            ns.Data.RunStart(r, "gewaehlt")
+            ns.Safe("Anlernen", ns.Data.Learn, r, 3)
+            ns.Safe("Run", ns.Data.RunStart, r, "gewaehlt")
         end
     end
     return r
@@ -419,6 +485,11 @@ end
 
 function ns.BuildExport()
     local D = ns.Data
+    -- Faehigkeiten und Dungeon-Journal direkt vor dem Export frisch erfassen
+    if ns.Caps then
+        ns.Safe("Faehigkeiten", ns.Caps.Snapshot)
+        ns.Safe("Journal", ns.Caps.Journal)
+    end
     local _, build, _, iface = ns.Call("GetBuildInfo")
     local out = {}
     out[#out + 1] = "-- ForeverDungeonGuide Export " .. now() .. " (Addon " .. ns.VERSION .. ")"
@@ -441,6 +512,7 @@ function ns.BuildExport()
     out[#out + 1] = "  learned = " .. D.Literal(DB.data.learned, "  ") .. ","
     out[#out + 1] = "  obs = " .. D.Literal(DB.data.obs, "  ") .. ","
     out[#out + 1] = "  runs = " .. D.Literal(DB.data.runs, "  ") .. ","
+    out[#out + 1] = "  caps = " .. D.Literal(DB.caps or {}, "  ") .. ","
     out[#out + 1] = "}"
     out[#out + 1] = ""
     out[#out + 1] = "--[[ Diagnose"
@@ -491,7 +563,8 @@ local function onEnterArea()
     if not ctx.inInstance then
         ns.manualPick = false
         ns.ambiguous = false
-        if ns.Data then ns.Data.RunEnd() end
+        if ns.Data then ns.Safe("Run", ns.Data.RunEnd) end
+        if ns.Caps then ns.Safe("Faehigkeiten", ns.Caps.Snapshot, true) end
         if ns.UI then ns.UI.Refresh() end
         return
     end
@@ -503,14 +576,15 @@ local function onEnterArea()
         local fresh = (ns.Now() - last) > RESUME_GAP
         CDB.lastVisit[route.id] = ns.Now()
         if fresh then
-            if ns.Data then ns.Data.RunStart(route, "betreten") end
+            if ns.Data then ns.Safe("Run", ns.Data.RunStart, route, "betreten") end
             if ns.GetIndex(route) > 1 and ns.UI then ns.UI.AskResume(route) end
         end
         if ns.UI then ns.UI.Show() end
     else
         ns.ambiguous = false
-        if ns.Data then ns.Data.RunEnd() end -- unbekannte Instanz: alten Run abschliessen
+        if ns.Data then ns.Safe("Run", ns.Data.RunEnd) end -- unbekannte Instanz: alten Run abschliessen
     end
+    if ns.Caps then ns.Safe("Faehigkeiten", ns.Caps.Snapshot, true) end
     if ns.UI then ns.UI.Refresh() end
 end
 ns.OnEnterArea = onEnterArea
@@ -550,16 +624,21 @@ function handlers.ADDON_LOADED(name)
         end
     end
     ns.activeTheme = DB.settings.theme -- Design gilt fuer die ganze Sitzung
+    -- nach /reload mitten im Kampf stimmt der Kampfstatus sonst bis zum naechsten Event nicht
+    ns.inCombat = (ns.Call("InCombatLockdown") or ns.Call("UnitAffectingCombat", "player")) and true or false
     if not ns.GetRoute(CDB.selected) and ns.Routes[1] then CDB.selected = ns.Routes[1].id end
     ns.Diag("geladen " .. ns.VERSION)
     if ns.UI then ns.UI.Init() end
 end
 
+-- Der Timer-Aufruf laeuft ausserhalb des Event-Handlers -> eigens absichern.
+local function onEnterAreaSafe() ns.Safe("Betreten", onEnterArea) end
+
 function handlers.PLAYER_ENTERING_WORLD()
     if C_Timer and C_Timer.After then
-        C_Timer.After(2, onEnterArea)
+        C_Timer.After(2, onEnterAreaSafe)
     else
-        onEnterArea()
+        onEnterAreaSafe()
     end
 end
 
@@ -589,10 +668,27 @@ end
 handlers.ZONE_CHANGED = onSubzone
 handlers.ZONE_CHANGED_INDOORS = onSubzone
 
+-- Bosskaempfe. Werte koennen in neueren Clients "secret" sein -> nur ueber ns.Str/ns.Eq anfassen.
+function handlers.ENCOUNTER_START(encounterID, encounterName)
+    if ns.Caps then ns.Caps.Count("ENCOUNTER_START") end
+    ns.encounterActive = true
+    ns.Diag("encounter_start id=" .. ns.Str(encounterID) .. " name=" .. ns.Str(encounterName))
+end
+
 function handlers.ENCOUNTER_END(encounterID, encounterName, _, _, success)
+    if ns.Caps then ns.Caps.Count("ENCOUNTER_END") end
+    ns.encounterActive = false
     ns.Diag("encounter_end id=" .. ns.Str(encounterID) .. " name=" .. ns.Str(encounterName)
         .. " erfolg=" .. ns.Str(success))
-    if ns.Data then ns.Data.OnEncounter(encounterID, encounterName, success) end
+    if ns.Data then ns.Safe("Bosskill", ns.Data.OnEncounter, encounterID, encounterName, success) end
+    if ns.UI then ns.UI.Refresh() end
+end
+
+-- Reserve, falls ENCOUNTER_END fehlt; doppelte Meldungen filtert Data.OnEncounter.
+function handlers.BOSS_KILL(encounterID, encounterName)
+    if ns.Caps then ns.Caps.Count("BOSS_KILL") end
+    ns.Diag("boss_kill id=" .. ns.Str(encounterID) .. " name=" .. ns.Str(encounterName))
+    if ns.Data then ns.Safe("Bosskill", ns.Data.OnEncounter, encounterID, encounterName, true) end
     if ns.UI then ns.UI.Refresh() end
 end
 
@@ -614,15 +710,7 @@ handlers.QUEST_TURNED_IN = onQuestChange
 
 frame:SetScript("OnEvent", function(_, event, ...)
     local fn = handlers[event]
-    if fn then
-        local ok, err = pcall(fn, ...)
-        if not ok then
-            ns.Diag("FEHLER in " .. event .. ": " .. ns.Str(err))
-            if DEFAULT_CHAT_FRAME then
-                DEFAULT_CHAT_FRAME:AddMessage("|cffff5555ForeverDungeonGuide Fehler:|r " .. ns.Str(err))
-            end
-        end
-    end
+    if fn then ns.Safe(event, fn, ...) end
 end)
 
 for event in pairs(handlers) do
@@ -634,13 +722,32 @@ end
 -- Aufruf: /fdg und Addon-Knopf an der Minimap (falls der Client ihn hat)
 ---------------------------------------------------------------------------
 
-SLASH_FOREVERDUNGEONGUIDE1 = "/fdg"
-SlashCmdList["FOREVERDUNGEONGUIDE"] = function()
-    if ns.UI then ns.UI.Toggle() end
+local function chat(msg)
+    if DEFAULT_CHAT_FRAME then DEFAULT_CHAT_FRAME:AddMessage("|cff33ccff[Guide]|r " .. msg) end
+end
+ns.Chat = chat
+
+local function slash(msg)
+    local cmd = string.lower(string.match(msg or "", "^%s*(%S*)") or "")
+    if not ns.UI then return end
+    if cmd == "" then
+        ns.UI.Toggle()
+    elseif cmd == "export" then
+        ns.UI.ShowExport()
+    elseif cmd == "optionen" or cmd == "options" then
+        ns.UI.ShowOptions()
+    elseif cmd == "liste" or cmd == "uebersicht" then
+        ns.UI.ToggleOverview()
+    else
+        chat("/fdg = Fenster ein/aus, /fdg liste = Schrittübersicht, /fdg optionen, /fdg export")
+    end
 end
 
+SLASH_FOREVERDUNGEONGUIDE1 = "/fdg"
+SlashCmdList["FOREVERDUNGEONGUIDE"] = function(msg) ns.Safe("Befehl", slash, msg) end
+
 function ForeverDungeonGuide_OnCompartmentClick()
-    if ns.UI then ns.UI.Toggle() end
+    ns.Safe("Addon-Knopf", function() if ns.UI then ns.UI.Toggle() end end)
 end
 
 -- Tastenbelegung (Bindings.xml)
@@ -652,10 +759,7 @@ BINDING_NAME_FOREVERDUNGEONGUIDE_OVERVIEW = "Schrittübersicht ein/aus"
 BINDING_NAME_FOREVERDUNGEONGUIDE_POST = "Schritt in den Gruppenchat"
 
 local function safe(fn)
-    return function()
-        local ok, err = pcall(fn)
-        if not ok then ns.Diag("FEHLER Taste: " .. ns.Str(err)) end
-    end
+    return function() ns.Safe("Taste", fn) end
 end
 ForeverDungeonGuide_Next = safe(function() ns.Step(ns.Current(), 1); if ns.UI then ns.UI.Refresh() end end)
 ForeverDungeonGuide_Prev = safe(function() ns.Step(ns.Current(), -1); if ns.UI then ns.UI.Refresh() end end)
@@ -663,13 +767,30 @@ ForeverDungeonGuide_Toggle = safe(function() if ns.UI then ns.UI.Toggle() end en
 ForeverDungeonGuide_Overview = safe(function() if ns.UI then ns.UI.ToggleOverview() end end)
 ForeverDungeonGuide_Post = safe(function() ns.PostStep() end)
 
+-- Warum Addons gerade nicht in den Chat schreiben duerfen (nil = erlaubt).
+-- Neuere Clients sperren addon-gesendete Chatnachrichten z. B. im Bosskampf; ein Versuch
+-- loest dann das Blizzard-Fehlerfenster aus, das pcall NICHT abfaengt. Deshalb vorher fragen.
+function ns.ChatBlockReason()
+    if ns.Call("C_ChatInfo.InChatMessagingLockdown") == true then return "Chat-Sperre" end
+    local E = type(Enum) == "table" and Enum.AddOnRestrictionType
+    if type(E) == "table" then
+        local labels = { Chat = "Chat-Sperre", Encounter = "Bosskampf", ChallengeMode = "Herausforderung" }
+        for _, k in ipairs({ "Chat", "Encounter", "ChallengeMode" }) do
+            if E[k] ~= nil and ns.Call("C_RestrictedActions.IsAddOnRestrictionActive", E[k]) == true then
+                return labels[k]
+            end
+        end
+    end
+    return nil
+end
+
 -- Aktuellen Schritt in den Gruppen-/Instanzchat schreiben
 function ns.PostStep()
     local r = ns.Current()
     local st = r and ns.GetSteps(r)[ns.GetIndex(r)]
     if not st then return end
-    local msg = "[Guide] " .. (st.text or "")
-    if #msg > 250 then msg = string.sub(msg, 1, 247) .. "..." end
+    local text = st.text or ""
+    local msg = ns.Utf8Trunc("[Guide] " .. text, 250)
     local channel
     if ns.Call("IsInGroup", LE_PARTY_CATEGORY_INSTANCE) then
         channel = "INSTANCE_CHAT"
@@ -677,7 +798,13 @@ function ns.PostStep()
         channel = "PARTY"
     end
     if not channel then
-        if DEFAULT_CHAT_FRAME then DEFAULT_CHAT_FRAME:AddMessage("|cff33ccff[Guide]|r Nicht in einer Gruppe: " .. (st.text or "")) end
+        chat("Nicht in einer Gruppe: " .. text)
+        return
+    end
+    local why = ns.ChatBlockReason()
+    if why then
+        chat("Gruppenchat gerade gesperrt (" .. why .. "), nur für dich: " .. text)
+        ns.Diag("Chat gesperrt (" .. why .. "), nicht gesendet")
         return
     end
     local sent = false

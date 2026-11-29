@@ -20,11 +20,16 @@ local RUN_GAP = 20 * 60
 local function db() return ForeverDungeonGuideDB and ForeverDungeonGuideDB.data end
 local function collecting() return ns.Setting("collectData") ~= false end
 
--- Zaehler erhoehen; Schluessel koennen "secret values" sein -> abgesichert
+-- Zaehler erhoehen. Schluessel koennen "secret values" sein: die darf Addon-Code weder
+-- vergleichen noch als Tabellenschluessel nutzen -> vorher aussortieren, Rest abgesichert.
 local function inc(t, key, w)
-    if key == nil or key == "" then return end
-    pcall(function() t[key] = (t[key] or 0) + (w or 1) end)
+    if key == nil or ns.IsSecret(key) then return end
+    pcall(function()
+        if key == "" then return end
+        t[key] = (t[key] or 0) + (w or 1)
+    end)
 end
+D.Inc = inc
 
 local function sub(t, k)
     local v = t[k]
@@ -83,8 +88,8 @@ function D.OnStepLeave(route, old, new, reason)
 
     -- Boss-Schritt kurz nach einem Bosskill verlassen: Encounter gehoert zu diesem Schritt
     local enc = ns.lastEncounter
-    if step.type == "boss" and enc and now - enc.at < 300 then
-        inc(sub(o, "encounters"), ns.Str(enc.id) .. ":" .. ns.Str(enc.name))
+    if step.type == "boss" and enc and enc.key and now - enc.at < 300 then
+        inc(sub(o, "encounters"), enc.key)
         ns.lastEncounter = nil
     end
 
@@ -103,11 +108,13 @@ local function lower(s)
 end
 
 -- Sucht den Boss-Schritt zum Encounter (Name oder angelernte Encounter-ID).
+-- id/name sind nil, wenn der Client sie geheim gehalten hat.
 local function findBossStep(route, id, name)
     local steps = ns.GetSteps(route)
     local data = db()
     local o = data and data.obs[route.id] and data.obs[route.id].steps or {}
     local lname = lower(name)
+    local sid = id ~= nil and tostring(id) or nil
     local cur = ns.GetIndex(route)
     local bestIdx, bestDist
     for i, st in ipairs(steps) do
@@ -116,10 +123,11 @@ local function findBossStep(route, id, name)
             if lname ~= "" and (lower(st.boss) == lname or string.find(lower(st.text), lname, 1, true)) then
                 match = true
             end
+            if not match and sid and st.encounterID and tostring(st.encounterID) == sid then match = true end
             local so = o[st._key or ("i" .. i)]
-            if not match and so and so.encounters then
+            if not match and sid and so and so.encounters then
                 for k in pairs(so.encounters) do
-                    if string.match(k, "^([^:]*)") == ns.Str(id) then match = true end
+                    if string.match(k, "^([^:]*)") == sid then match = true end
                 end
             end
             if match then
@@ -131,17 +139,32 @@ local function findBossStep(route, id, name)
     return bestIdx
 end
 
+-- Bosskill aus ENCOUNTER_END (success = 1) oder BOSS_KILL (success = true).
+-- Beide Events kommen meist zusammen -> zweite Meldung innerhalb von 15 s ignorieren.
 function D.OnEncounter(id, name, success)
-    if not (success == 1 or success == true) then return end
+    if not (ns.Eq(success, 1) or ns.Eq(success, true)) then return end
+    if ns.IsSecret(id) then id = nil end
+    if ns.IsSecret(name) then name = nil end
+    local now = ns.Now()
+    local last = ns.lastKill
+    if last and now - last.at < 15 and (id == nil or last.id == nil or last.id == id) then return end
+    ns.lastKill = { id = id, at = now }
+
+    local key = id ~= nil and (tostring(id) .. ":" .. (name and ns.Str(name) or "?")) or nil
+    ns.lastEncounter = { id = id, name = name, key = key, at = now }
     local route = ns.Current()
-    ns.lastEncounter = { id = id, name = name, at = ns.Now() }
     if not route then return end
     local idx = findBossStep(route, id, name)
-    ns.bossHint = { name = ns.Str(name), idx = idx, at = ns.Now() }
+    local label = name and ns.Str(name)
+    if not label and idx then
+        local st = ns.GetSteps(route)[idx]
+        label = st.boss or st.text
+    end
+    ns.bossHint = { name = label or "Boss", idx = idx, at = now }
     -- steht man gerade auf diesem Boss-Schritt, direkt zuordnen
-    if idx and idx == ns.GetIndex(route) and collecting() then
+    if idx and idx == ns.GetIndex(route) and collecting() and key then
         local step = ns.GetSteps(route)[idx]
-        inc(sub(stepObs(route, step, idx), "encounters"), ns.Str(id) .. ":" .. ns.Str(name))
+        inc(sub(stepObs(route, step, idx), "encounters"), key)
     end
 end
 

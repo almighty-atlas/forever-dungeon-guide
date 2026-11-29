@@ -30,7 +30,7 @@ local function build()
     local post = Wd.button(overview, "Schritt in Gruppe posten", 180, function() ns.PostStep() end)
     post:SetPoint("TOPLEFT", 110, -32)
 
-    local scroll = CreateFrame("ScrollFrame", "ForeverDungeonGuideOverviewScroll", overview, "UIPanelScrollFrameTemplate")
+    local scroll = Wd.scrollFrame("ForeverDungeonGuideOverviewScroll", overview)
     scroll:SetPoint("TOPLEFT", 12, -62)
     scroll:SetPoint("BOTTOMRIGHT", -32, 12)
     local child = CreateFrame("Frame", nil, scroll)

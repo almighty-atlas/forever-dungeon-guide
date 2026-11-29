@@ -109,13 +109,36 @@ local function closeOnEscape(name)
     if type(UISpecialFrames) == "table" then table.insert(UISpecialFrames, name) end
 end
 
+-- Frame mit Template; fehlt das Template im Client, ohne Template (wird protokolliert).
+local function create(ftype, name, parent, template)
+    if template then
+        local ok, f = pcall(CreateFrame, ftype, name, parent, template)
+        if ok and f then return f, true end
+        ns.Diag("Template fehlt: " .. template .. " (" .. ns.Str(f) .. ")")
+    end
+    return CreateFrame(ftype, name, parent), false
+end
+
+-- Scrollbereich; ohne UIPanelScrollFrameTemplate wenigstens mit Mausrad.
+local function scrollFrame(name, parent)
+    local s, templ = create("ScrollFrame", name, parent, "UIPanelScrollFrameTemplate")
+    if not templ then
+        if s.EnableMouseWheel then s:EnableMouseWheel(true) end
+        s:SetScript("OnMouseWheel", function(self, delta)
+            local cur = self:GetVerticalScroll() or 0
+            local max = self:GetVerticalScrollRange() or 0
+            self:SetVerticalScroll(math.max(0, math.min(max, cur - delta * 40)))
+        end)
+    end
+    return s
+end
+
 local function button(parent, text, width, onClick)
     local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
     b:SetSize(width, 22)
     b:SetText(text)
     b:SetScript("OnClick", function(self)
-        local ok, err = pcall(onClick, self)
-        if not ok then ns.Diag("FEHLER Button '" .. text .. "': " .. ns.Str(err)) end
+        ns.Safe("Knopf '" .. text .. "'", onClick, self)
     end)
     skin("button", b)
     return b
@@ -136,8 +159,7 @@ local function checkbox(parent, label, onClick)
     fs:SetText(label)
     cb.label = fs
     cb:SetScript("OnClick", function(self)
-        local ok, err = pcall(onClick, self:GetChecked() and true or false)
-        if not ok then ns.Diag("FEHLER Checkbox '" .. label .. "': " .. ns.Str(err)) end
+        ns.Safe("Haken '" .. label .. "'", onClick, self:GetChecked() and true or false)
     end)
     skin("check", cb)
     skin("font", fs)
@@ -310,7 +332,12 @@ local function buildEditor()
     local l3 = text(editor.questRow, "GameFontNormalSmall", 70)
     l3:SetPoint("LEFT", 0, 0)
     l3:SetText("Quest-ID:")
-    editor.questBox = CreateFrame("EditBox", nil, editor.questRow, "InputBoxTemplate")
+    local qtempl
+    editor.questBox, qtempl = create("EditBox", nil, editor.questRow, "InputBoxTemplate")
+    if not qtempl then
+        editor.questBox:SetFontObject(ChatFontNormal)
+        if editor.questBox.SetTextInsets then editor.questBox:SetTextInsets(4, 4, 0, 0) end
+    end
     editor.questBox:SetSize(80, 20)
     editor.questBox:SetPoint("LEFT", 75, 0)
     editor.questBox:SetAutoFocus(false)
@@ -438,9 +465,9 @@ local function buildExport()
 
     local title = text(export, "GameFontNormal", 570)
     title:SetPoint("TOPLEFT", 15, -12)
-    title:SetText("Export: Strg+A und Strg+C drücken, dann den Text an Claude schicken.")
+    title:SetText("Export: Strg+A und Strg+C drücken, dann als Datei unter exports/ ablegen oder an den Addon-Betreuer schicken.")
 
-    local scroll = CreateFrame("ScrollFrame", "ForeverDungeonGuideExportScroll", export, "UIPanelScrollFrameTemplate")
+    local scroll = scrollFrame("ForeverDungeonGuideExportScroll", export)
     scroll:SetPoint("TOPLEFT", 15, -34)
     scroll:SetPoint("BOTTOMRIGHT", -34, 44)
     local eb = CreateFrame("EditBox", nil, scroll)
@@ -594,6 +621,7 @@ end
 -- Bausteine fuer andere UI-Dateien (Overview.lua)
 UI.W = {
     newFrame = function(...) return newFrame(...) end,
+    scrollFrame = function(...) return scrollFrame(...) end,
     button = function(...) return button(...) end,
     checkbox = function(...) return checkbox(...) end,
     text = function(...) return text(...) end,
@@ -659,6 +687,18 @@ local function buildMain()
 
     main.status = text(main, "GameFontHighlightSmall")
     main.ambig = text(main, "GameFontHighlightSmall", nil, 1, 0.6, 0.2)
+    -- Weitermachen oder von vorn? (steht im Fenster statt als Popup beim Betreten)
+    main.resumeText = text(main, "GameFontHighlightSmall", nil, 1, 0.82, 0)
+    local halfW = (INNER - 6) / 2
+    main.resumeYes = button(main, "Weitermachen", halfW, function()
+        UI.resume = nil
+        UI.Refresh()
+    end)
+    main.resumeNo = button(main, "Von vorn", halfW, function()
+        UI.resume = nil
+        ns.Restart(ns.Current())
+        UI.Refresh()
+    end)
     main.body = text(main, "GameFontHighlight")
     main.hint = text(main, "GameFontHighlightSmall", nil, 0.75, 0.85, 1)
     main.unsure = text(main, "GameFontHighlightSmall", nil, 1, 0.6, 0.2)
@@ -720,6 +760,13 @@ local function place(widget, y, x)
 end
 
 -- Text setzen und Hoehe liefern; leere Texte werden ausgeblendet.
+local function hideResume()
+    main.resumeText:SetText("")
+    main.resumeText:Hide()
+    main.resumeYes:Hide()
+    main.resumeNo:Hide()
+end
+
 local function setLine(fs, value, y)
     if value == nil or value == "" then
         fs:SetText("")
@@ -751,6 +798,7 @@ function UI.Refresh()
     y = y - 8
 
     if not route then
+        hideResume()
         y = setLine(main.body, "Keine Routen geladen.", y)
         main:SetHeight(-y + PAD)
         return
@@ -764,6 +812,7 @@ function UI.Refresh()
     local s = steps[i]
 
     if not s or pos == 0 then
+        hideResume()
         y = setLine(main.status, "Keine sichtbaren Schritte", y)
         y = setLine(main.ambig, nil, y)
         y = setLine(main.body, "Alle Schritte dieser Route sind Quest-Schritte für Quests, die nicht im Log sind. In den Optionen 'Alle Quest-Schritte anzeigen' einschalten.", y)
@@ -779,6 +828,20 @@ function UI.Refresh()
             .. (s.optional and (sep .. "|cffaaaaaaoptional|r") or "")
         y = setLine(main.status, status, y)
         y = setLine(main.ambig, ns.ambiguous and "Mehrere Flügel möglich: oben auf den Namen klicken, falls es der falsche ist." or nil, y)
+
+        -- Weitermachen-Abfrage; erledigt sich, sobald man selbst weiter- oder zurueckschaltet
+        local rs = UI.resume
+        if rs and (rs.id ~= route.id or rs.index ~= i) then UI.resume, rs = nil, nil end
+        if rs and not (ns.inCombat and ns.Setting("compactCombat")) then
+            y = setLine(main.resumeText, "Letztes Mal warst du bei Schritt " .. rs.pos .. ". Weitermachen oder von vorn?", y)
+            place(main.resumeYes, y)
+            place(main.resumeNo, y, PAD + (INNER - 6) / 2 + 6)
+            main.resumeYes:Show()
+            main.resumeNo:Show()
+            y = y - 28
+        else
+            hideResume()
+        end
 
         -- Boss besiegt: Hinweis (kein automatisches Weiterschalten)
         local h = ns.bossHint
@@ -882,13 +945,13 @@ function UI.ApplyLook()
     main:SetAlpha(ns.Setting("alpha") or 1)
 end
 
--- Beim Betreten: "Bei Schritt X weitermachen oder von vorn?"
+-- Beim Betreten: "Bei Schritt X weitermachen oder von vorn?" (Zeile im Hauptfenster)
 function UI.AskResume(route)
-    if not StaticPopup_Show then return end
+    local cur = ns.FixIndex(route)
     local pos = 0
-    local cur = ns.GetIndex(route)
     for k, idx in ipairs(ns.VisibleList(route)) do if idx == cur then pos = k end end
-    StaticPopup_Show("FDG_RESUME", route.short or route.name, tostring(pos), { route = route })
+    UI.resume = { id = route.id, index = cur, pos = pos }
+    UI.Refresh()
 end
 
 function UI.Show()
@@ -924,7 +987,7 @@ function UI.Init()
                     UI.Refresh()
                 end
             end,
-            timeout = 0, whileDead = true, hideOnEscape = true,
+            timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
         }
         StaticPopupDialogs["FDG_RESET_ROUTE"] = {
             text = "Alle deine Änderungen an '%s' verwerfen? Danach gilt wieder die Version aus dem Addon.",
@@ -935,22 +998,7 @@ function UI.Init()
                 if export and export:IsShown() then export.edit:SetText(ns.BuildExport()) end
                 UI.Refresh()
             end,
-            timeout = 0, whileDead = true, hideOnEscape = true,
-        }
-    end
-
-    if type(StaticPopupDialogs) == "table" then
-        StaticPopupDialogs["FDG_RESUME"] = {
-            text = "%s: Bei Schritt %s weitermachen oder die Route von vorn beginnen?",
-            button1 = "Weitermachen",
-            button2 = "Von vorn",
-            OnCancel = function(_, data, reason)
-                if reason == "clicked" and data and data.route then
-                    ns.Restart(data.route)
-                    UI.Refresh()
-                end
-            end,
-            timeout = 0, whileDead = true, hideOnEscape = false,
+            timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
         }
     end
 

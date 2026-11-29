@@ -5,6 +5,19 @@
 local M = {}
 M.frames = {}
 M.chat = {}
+M.secrets = setmetatable({}, { __mode = "k" })
+
+-- Nachbildung eines "secret value" (12.x): Index, Aufruf, Verkettung und Laenge werfen
+-- einen Fehler. Vergleiche/Bool-Tests lassen sich in Lua 5.1 nicht abfangen.
+function M.secret()
+    local p = newproxy(true)
+    local mt = getmetatable(p)
+    local function boom() error("attempt to use a secret value", 2) end
+    mt.__index, mt.__newindex, mt.__call, mt.__concat, mt.__len = boom, boom, boom, boom, boom
+    mt.__tostring = function() return "SECRET" end
+    M.secrets[p] = true
+    return p
+end
 
 local function noop() end
 
@@ -61,7 +74,15 @@ end
 
 function M.install(state)
     state = state or {}
-    _G.CreateFrame = function(_, name) return M.newFrame(name) end
+    _G.CreateFrame = function(_, name, _, template)
+        if template and state.missingTemplates and state.missingTemplates[template] then
+            error('Couldn\'t find inherited node "' .. template .. '"')
+        end
+        return M.newFrame(name)
+    end
+    _G.issecretvalue = function(v) return M.secrets[v] == true end
+    _G.C_ChatInfo = { InChatMessagingLockdown = function() return state.chatLockdown and true or false end }
+    _G.UnitFactionGroup = function() return state.faction or "Horde", state.faction or "Horde" end
     _G.UIParent = M.newFrame("UIParent")
     _G.Minimap = M.newFrame("Minimap")
     _G.GetCursorPosition = function() return 600, 500 end
@@ -96,6 +117,30 @@ function M.install(state)
     _G.UnitName = function() return "Herod" end
     _G.UnitPosition = function() return nil end
     _G.GetPlayerFacing = function() return nil end
+    if state.journal then
+        local J = state.journal
+        local tier = 1
+        _G.EJ_GetNumTiers = function() return 1 end
+        _G.EJ_GetCurrentTier = function() return tier end
+        _G.EJ_SelectTier = function(t) tier = t end
+        _G.EJ_GetInstanceByIndex = function(i, raid)
+            local inst = (not raid) and J[i]
+            if inst then return inst.id, inst.name end
+        end
+        _G.EJ_GetInstanceInfo = function(id)
+            for _, inst in ipairs(J) do
+                if inst.id == id then return inst.name, "", 0, 0, 0, 0, inst.areaMapID, "", false, inst.instanceID end
+            end
+        end
+        _G.EJ_GetEncounterInfoByIndex = function(j, id)
+            for _, inst in ipairs(J) do
+                if inst.id == id and inst.encounters[j] then
+                    local e = inst.encounters[j]
+                    return e[1], "Beschreibung", e[2], 0, "", id, e[3], inst.instanceID
+                end
+            end
+        end
+    end
     _G.C_Map = {
         GetBestMapForUnit = function() return state.mapID or 435 end,
         GetMapInfo = function(id) return { name = "Waffenkammer", mapType = 4, parentMapID = 0, mapID = id } end,
